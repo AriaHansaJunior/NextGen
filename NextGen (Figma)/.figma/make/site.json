@@ -1,0 +1,10 @@
+{
+  "description": "A church multimedia platform for members and administrators to manage schedules, attendance, service guides, training, projects, and department operations.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
