@@ -112,7 +112,7 @@ const section = (id, body, cls = '') => `<section id="${id}" class="${cls}"><div
 const externalEnvPhones = {
   Penayangan: import.meta.env?.VITE_WHATSAPP_BROADCAST_REQUEST || '6287787512012',
   Pembuatan: import.meta.env?.VITE_WHATSAPP_CREATIVE_REQUEST || '6287787512012',
-  'joining the team': import.meta.env?.VITE_WHATSAPP_RECRUITMENT ?? '',
+  'joining the team': import.meta.env?.VITE_WHATSAPP_RECRUITMENT || '6287787512012',
 }
 const externalState = { source: 'fallback', divisions: null, requestsInfo: null, externalSops: null }
 const whatsapp = (category = 'joining the team', phoneOverride = '') => {
@@ -219,7 +219,7 @@ function publicHome() {
       ['Penayangan', 'Request to display your materials during a service.', 'Poster · Video · Other media'],
       ['Pembuatan', 'Request help creating materials for your ministry.', 'Poster · Logo · Video · Other media'],
     ].map(([title, desc, items]) => panel(`${sub(title)}${text(desc)}<p class="mt-3 font-mono text-xs uppercase tracking-wide text-subtle">${items}</p><div class="mt-5">${external('Hubungi Lebih Lanjut', whatsapp(title), 'btn-whatsapp')}</div>`)).join(''), 'md:grid-cols-2'), 'py-14 lg:py-20')}
-    ${section('serve', sectionHead('JOIN THE TEAM', 'Serve with us.') + text('New volunteers are welcome. Learn about our divisions and reach out to join orientation and your first rehearsal.', 'mb-6') + `<div class="flex flex-wrap gap-3">${link('About Us', '#/about', 'btn-navy')}${external('Contact via WhatsApp', whatsapp('joining the team'), 'btn-whatsapp')}</div>`, 'border-t border-line bg-paper py-14 lg:py-20')}
+    ${section('serve', sectionHead('JOIN THE TEAM', 'Serve with us.') + text('New volunteers are welcome. Learn about our divisions and reach out to join orientation and your first rehearsal.', 'mb-6') + external('Hubungi Lebih Lanjut', whatsapp('joining the team'), 'btn-whatsapp'), 'border-t border-line bg-paper py-14 lg:py-20')}
   </main>`
 }
 
@@ -233,7 +233,7 @@ function about() {
       ['Mission', 'Support every service with reliable production, clear communication, and careful preparation.'],
     ].map(([title, body]) => panel(`${sub(title)}${text(body)}`)).join(''), 'md:grid-cols-2'), 'border-b border-line py-14 lg:py-20')}
     ${section('divisions', sectionHead('HOW WE SERVE', 'Division Overview') + grid(divisionList.map((d, i) => `<section class="card-media"><div class="card-media-thumb mb-5">${thumbnail(i % 3)}</div><div class="badge mb-3.5" style="border-left:3px solid ${d.color}">${clean(d.name)}</div>${sub(d.role)}${text(d.detail)}<ul class="mt-4 list-disc space-y-1.5 pl-5 text-sm text-ink">${d.tasks.map(t => `<li>${clean(t)}</li>`).join('')}</ul><div class="mt-5 border-t border-line pt-4 text-sm"><span class="text-subtle">PIC:</span> <strong>${clean(d.pic)}</strong></div></section>`).join(''), 'md:grid-cols-2'), 'py-14 lg:py-20')}
-    ${section('join', sectionHead('JOIN THE TEAM', 'Serve with us.') + text('New volunteers are welcome. Tell us which division and service level you’re interested in, and a team lead can guide you through orientation and a first rehearsal.', 'mb-6') + external('Contact via WhatsApp', whatsapp(), 'btn-whatsapp'), 'border-t border-line bg-paper py-14 lg:py-20')}
+    ${section('join', sectionHead('JOIN THE TEAM', 'Serve with us.') + text('New volunteers are welcome. Tell us which division and service level you’re interested in, and a team lead can guide you through orientation and a first rehearsal.', 'mb-6') + external('Hubungi Lebih Lanjut', whatsapp(), 'btn-whatsapp'), 'border-t border-line bg-paper py-14 lg:py-20')}
   </main>`
 }
 
