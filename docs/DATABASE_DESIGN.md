@@ -172,9 +172,13 @@ Sesi absensi yang dibuat oleh Admin.
 - `levelIds`: `string[]`
 - `onTimeDeadline`: `timestamp` (batas akhir status `on_time`; setelah ini dianggap `late`)
 - `expiresAt`: `timestamp` (masa berlaku QR Code)
-- `qrToken`: `string` (token acak unik untuk sesi ini)
 - `isActive`: `boolean`
 - `createdBy`: `string` (`uid` Super Admin)
+- `createdAt`: `timestamp`
+
+#### 13b. `attendance_sessions/{sessionId}/secrets/qr` (Subcollection Terproteksi)
+Menyimpan `qrToken` acak unik agar member biasa **tidak dapat membaca token langsung** via client SDK (ditegakkan di `firestore.rules`: hanya `isSuperAdmin()`). Validasi check-in di `records/{userId}` tetap dapat membandingkan token secara aman lewat `get(...)` di Security Rules.
+- `qrToken`: `string` (48-char hex dari `crypto.getRandomValues`)
 - `createdAt`: `timestamp`
 
 #### 14. `attendance_sessions/{sessionId}/records/{userId}` (Subcollection)
@@ -219,11 +223,15 @@ Metadata quiz (Pre-test & Post-test) untuk suatu materi/divisi.
 - `updatedAt`: `timestamp`
 
 #### 17. `quizzes/{quizId}/questions/{questionId}` (Subcollection)
-Soal quiz.
+Soal quiz yang dapat dibaca anggota aktif (TANPA kunci jawaban).
 - `order`: `number`
 - `prompt`: `string`
 - `options`: `string[]`
-- `correctOptionIndex`: `number` (Catatan keamanan: lihat bagian Pending Decisions untuk proteksi kunci jawaban!)
+- `points`: `number`
+
+#### 17b. `quizzes/{quizId}/answer_keys/{questionId}` (Subcollection Terproteksi)
+Kunci jawaban quiz yang **tidak dapat dibaca oleh client/member** (ditegakkan di `firestore.rules`: hanya `isSuperAdmin()` atau Admin SDK).
+- `correctOptionIndex`: `number`
 - `points`: `number`
 
 #### 18. `quiz_attempts/{quizId}_{userId}`

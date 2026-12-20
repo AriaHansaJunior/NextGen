@@ -45,6 +45,7 @@ Dokumen ini merangkum seluruh aturan bisnis yang sudah disepakati dan **wajib di
   - `Teens + Youth`
   - `Kids + Teens + Youth`
 - **Larangan**: Jangan membuat struktur data yang mengasumsikan satu anggota hanya memiliki satu jenjang (misal field string tunggal `level`).
+- **Keputusan Desain Akses (S5)**: Multi-level membership menggunakan **filter default**, bukan hard restriction: anggota `Kids`/`Teens`/`Youth` secara default melihat kategori sesuai jenjangnya (atau gabungan jika multi-level), namun tetap dapat beralih ke kategori lain apabila konten tersebut bersifat umum bagi anggota internal.
 
 ---
 
@@ -67,6 +68,7 @@ Dokumen ini merangkum seluruh aturan bisnis yang sudah disepakati dan **wajib di
   - Rekap bulanan dan tahunan.
   - Riwayat kehadiran per anggota.
   - Persentase **On Time** dan **Late**.
+- **Keputusan Final S6 — Koreksi Attendance Record**: Hanya **Super Admin aktif** (`isSuperAdmin()`) yang diizinkan melakukan koreksi khusus (`update` / `delete`) terhadap attendance record di Firestore. Member tidak diizinkan mengubah atau menghapus attendance record setelah tercatat (`firestore.rules`: `allow update, delete: if isSuperAdmin();`, terverifikasi di S9 Emulator).
 
 ---
 
@@ -78,6 +80,9 @@ Dokumen ini merangkum seluruh aturan bisnis yang sudah disepakati dan **wajib di
 - Skor langsung dihitung dan dicatat setelah test selesai.
 - **Attempt kedua harus ditolak** oleh sistem.
 - Pembatasan single-attempt wajib diterapkan secara aman di backend (Firestore Transaction + Security Rules atau server-side).
+- **Implementasi Keamanan S7**: `quizzes/{quizId}/answer_keys` dikunci `Super Admin` / Admin SDK only; `quiz_attempts` dan `leaderboards/{year}/entries` tidak dapat ditulis langsung oleh member via client SDK — seluruh submit, validasi single-attempt, grading, dan update leaderboard tahunan dijalankan atomik via trusted backend (`netlify/functions/submit-quiz.js`).
+- **Keputusan Final S7 — Leaderboard Scoring**: Skor **Pre-test** (`pre_test`) dan **Post-test** (`post_test`) yang berhasil diverifikasi melalui trusted backend (`netlify/functions/submit-quiz.js`) **sama-sama dihitung** ke dalam Leaderboard tahunan (`leaderboards/{year}/entries/{userId}`), dengan tetap mempertahankan aturan 1 attempt per test dan pemisahan histori tahun kalender.
+- **Kebijakan Akun (S8)**: Super Admin menggunakan **Deactivate / Activate** (bukan permanent delete) untuk menonaktifkan akun secara aman tanpa merusak riwayat absensi/leaderboard dan tanpa mengubah Firebase Auth UID.
 
 ### Aturan Leaderboard
 - **Reset setiap tahun kalender** (contoh: periode `2026`, `2027`, dan seterusnya).
@@ -101,10 +106,11 @@ Dokumen ini merangkum seluruh aturan bisnis yang sudah disepakati dan **wajib di
 
 ---
 
-## 7. Aturan yang Masih Membutuhkan Konfirmasi (Pending Decisions)
+## 7. Status Keputusan Bisnis
 
-1. **Daftar Resmi Divisi & Kode Warna Divisi**: Nama-nama divisi Multimedia (misal: Visual/ProPresenter, Camera/Broadcast, Lighting, Sound, Creative/Design, dll.) beserta warna masing-masing untuk Leaderboard dan Division Overview.
-2. **Toleransi Keterlambatan Absensi**: Apakah batas On Time ditentukan fleksibel per sesi oleh Admin atau ada aturan default (misal: tepat pada jam mulai / +10 menit).
-3. **Skoring Learning Center**: Apakah Pre-test dan Post-test keduanya dihitung ke Leaderboard, atau hanya Post-test, serta bobot skor berdasarkan tingkat kesulitan.
-4. **Hak Akses Antar Jenjang**: Apakah anggota `Kids` hanya melihat Service Guide `Kids` atau tetap dapat melihat semua Service Guide (dengan filter default sesuai jenjangnya).
-5. **Pengelolaan Penghapusan Akun**: Apakah hapus akun oleh Super Admin bersifat soft-delete (arsip agar riwayat absensi & leaderboard tetap utuh) atau hard-delete.
+1. **Daftar Resmi Divisi & Kode Warna Divisi** *(Menunggu data final produksi S10)*: Nama-nama divisi resmi gereja beserta warna masing-masing untuk Leaderboard dan Division Overview.
+2. **Toleransi Keterlambatan Absensi** *(Fleksibel per sesi)*: Batas On Time ditentukan per sesi oleh Admin melalui field `onTimeDeadline`.
+3. **Skoring Learning Center** *(FINAL — S7)*: **Pre-test dan Post-test keduanya dihitung** ke Leaderboard tahunan melalui trusted backend.
+4. **Hak Akses Antar Jenjang** *(FINAL — S5)*: Multi-level membership berfungsi sebagai **filter default**, bukan hard restriction.
+5. **Pengelolaan Akun** *(FINAL — S8)*: Menggunakan **Deactivate / Activate** (tanpa permanent delete) agar histori absensi & leaderboard tetap utuh.
+6. **Koreksi Attendance Record** *(FINAL — S6)*: Hanya **Super Admin aktif** yang boleh melakukan koreksi khusus (`update`/`delete`); member tidak boleh mengubah/menghapus record.

@@ -53,11 +53,16 @@ Dokumen ini menetapkan keputusan teknologi untuk proyek NextGen. **Seluruh pilih
 | --- | --- |
 | Node.js | v22.19.0 |
 | npm | 11.21.2 |
-| Vite | ^6.2.0 |
+| Vite | ^6.2.0 (v6.4.6 installed) |
+| Tailwind CSS | ^4.0.0 (`@tailwindcss/vite`) |
+| Firebase JS SDK | `firebase` `^13.5.1` (modular Client SDK, diinstal pada S3) |
+| Firebase Admin SDK | `firebase-admin` (server-side Netlify Functions, diinstal pada S9) |
+| Firebase CLI (Emulator) | `firebase-tools` `13.35.1` (devDependency lokal, kompatibel OpenJDK 21) |
+| QR Code & Scanner | `qrcode` & `html5-qrcode` (lazy-loaded di S9) |
+| Java (untuk Emulator) | OpenJDK 21.0.9 (`Android Studio\jbr\bin`) |
 | Git | 2.44.0 |
 
-### Dependensi Tambahan yang Direncanakan (Belum Diinstal di Session 0)
-- `firebase` (Client SDK) — akan diinstal pada session integrasi Firebase.
-- `firebase-tools` (Local Emulator Suite) — untuk pengujian Auth, Firestore, dan Security Rules secara lokal.
-- Library QR Code generator & scanner (client-side Vanilla JS, misal `qrcode` & `html5-qrcode`) — akan dievaluasi dan disepakati pada session Absensi.
-- Library client-side image compression (atau Canvas API bawaan browser) — akan ditentukan pada session Media/CRUD.
+### Dependensi Tambahan yang Direncanakan (Belum Diinstal di S3)
+- `firebase-tools` (Local Emulator Suite CLI) — belum terinstal secara global; dapat dijalankan via `npx firebase-tools emulators:start` atau diinstal saat pengujian Emulator penuh.
+- Library QR Code generator & scanner (client-side Vanilla JS, misal `qrcode` & `html5-qrcode`) — akan dievaluasi dan disepakati pada S6.
+- Library client-side image compression (atau Canvas API bawaan browser) — akan ditentukan pada S8.

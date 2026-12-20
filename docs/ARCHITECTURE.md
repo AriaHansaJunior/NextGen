@@ -91,14 +91,17 @@ Aplikasi dirancang sebagai Single Page Application (SPA) ringan menggunakan Vani
 
 ## 4. Alur Autentikasi & Otorisasi
 
-1. Pengguna mengakses halaman Login atau Sign Up.
-2. Metode autentikasi melalui Firebase Authentication:
-   - **Email & Password**
-   - **Google Sign-In**
+1. Pengguna mengakses halaman Login atau Sign Up (integrasi UI ke service Firebase dilakukan pada session berikutnya; service fondasi sudah tersedia di `src/services/firebase/`).
+2. Modul fondasi S3 yang tersedia:
+   - `src/services/firebase/config.js` — pembacaan `.env` terpusat (`VITE_FIREBASE_*`, deteksi missing env, gate emulator khusus `DEV`).
+   - `src/services/firebase/app.js` — inisialisasi lazy & aman Firebase App, Auth, dan Firestore (tidak crash saat `.env` belum diisi).
+   - `src/services/firebase/auth.js` — `registerWithEmail`, `loginWithEmail`, `loginWithGoogle`, `logoutUser`, `observeAuthState`, `getCurrentUser`.
+   - `src/services/firebase/firestore.js` — `COLLECTIONS`, `USER_ROLES`, `USER_STATUS`, helper deterministic ID (`attendanceRecordPath`, `quizAttemptId`), `getUserProfile`, dan `createInitialUserProfile`.
+   - `src/services/firebase/index.js` — barrel export.
 3. Saat Sign Up mandiri:
    - Akun Firebase Auth langsung aktif.
-   - Dokumen profil pengguna dibuat di Firestore dengan status role awal `pending` / belum ditetapkan akses internal (tidak memiliki akses ke Internal Dashboard).
-4. **Super Admin** menetapkan role (`member` atau `super_admin`), status aktif, divisi, dan jenjang (`levels`: `kids`, `teens`, `youth` — multi-level).
+   - Dokumen profil pengguna dibuat di Firestore dengan `role: 'unassigned'`, `status: 'active'`, `levelIds: []`, `divisionIds: []` (ditegakkan ketat oleh `firestore.rules`).
+4. **Super Admin** menetapkan role (`member` atau `super_admin`), status aktif, divisi, dan jenjang (`levelIds`: `kids`, `teens`, `youth` — multi-level).
 5. Setelah akses ditetapkan, pengguna dapat mengakses Internal Dashboard sesuai hak aksesnya.
 
 ---

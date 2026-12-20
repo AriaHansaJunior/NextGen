@@ -1,0 +1,183 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Manrope', Arial, sans-serif;
+  --font-mono: 'DM Mono', monospace;
+  --color-ink: #141414;
+  --color-subtle: #525252;
+  --color-subtle-dark: #c7c7c4;
+  --color-line: #d4d2cb;
+  --color-border: #8c8c88;
+  --color-canvas: #f2f1ed;
+  --color-paper: #eae8e2;
+  --color-surface: #fdfdfc;
+  --color-maroon: #7a2e2e;
+  --color-maroon-dark: #5f2222;
+  --color-army: #3b5241;
+  --color-army-dark: #2d4032;
+  --color-charcoal: #2d2f33;
+  --color-charcoal-dark: #1f2023;
+  --color-navy: #2f4558;
+  --color-navy-dark: #233443;
+  --color-stone: #e9e9e5;
+  --color-stone-dark: #dcdcd6;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  body {
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  dialog::backdrop {
+    background: rgba(14, 14, 14, 0.65);
+  }
+
+  [id] {
+    scroll-margin-top: 96px;
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-[1440px] px-5 sm:px-8 md:px-12 xl:px-16;
+  }
+
+  .eyebrow {
+    @apply font-mono text-xs font-medium uppercase tracking-[.14em];
+  }
+
+  .display {
+    @apply text-[clamp(2.75rem,6.5vw,6rem)] leading-[.96] font-extrabold tracking-[-.045em];
+  }
+
+  .heading {
+    @apply text-[clamp(1.95rem,3.8vw,3.35rem)] leading-[1.06] font-extrabold tracking-[-.035em];
+  }
+
+  .subheading {
+    @apply text-xl font-bold leading-snug tracking-[-.02em] md:text-2xl;
+  }
+
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 border border-ink bg-ink px-4 py-2.5 text-center text-sm font-bold text-white transition-colors hover:bg-neutral-800;
+  }
+
+  .btn-outline {
+    @apply border-border bg-white text-ink hover:border-ink hover:bg-paper;
+  }
+
+  .btn-soft {
+    @apply border-[#c8c8c2] bg-stone text-ink hover:border-ink hover:bg-stone-dark;
+  }
+
+  .btn-white {
+    @apply border-white bg-white text-ink hover:bg-neutral-200;
+  }
+
+  .btn-charcoal {
+    @apply border-white/30 bg-charcoal text-white hover:border-white/60 hover:bg-charcoal-dark;
+  }
+
+  .btn-navy {
+    @apply border-navy bg-navy text-white hover:border-navy-dark hover:bg-navy-dark;
+  }
+
+  .btn-youtube {
+    @apply border-maroon bg-maroon text-white hover:border-maroon-dark hover:bg-maroon-dark;
+  }
+
+  .btn-whatsapp {
+    @apply border-army bg-army text-white hover:border-army-dark hover:bg-army-dark;
+  }
+
+  .btn-danger {
+    @apply border-maroon bg-maroon text-white hover:border-maroon-dark hover:bg-maroon-dark;
+  }
+
+  .field {
+    @apply min-h-11 w-full border border-border bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-subtle focus:border-ink focus:ring-1 focus:ring-ink focus:outline-none;
+  }
+
+  .panel {
+    @apply border border-line bg-surface p-5 md:p-6;
+  }
+
+  .card-media {
+    @apply min-w-0 rounded-[20px] border border-line/80 bg-surface p-4 shadow-[0_8px_24px_-12px_rgba(20,20,20,0.12),0_2px_6px_-2px_rgba(20,20,20,0.05)] md:p-5;
+  }
+
+  .card-media-thumb {
+    @apply overflow-hidden rounded-[14px];
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 border border-line bg-paper px-2.5 py-1 font-mono text-xs font-medium uppercase tracking-wide text-ink;
+  }
+
+  .side-link {
+    @apply flex min-h-11 items-center gap-3 px-3 py-2 text-sm font-semibold text-subtle transition-colors hover:bg-paper hover:text-ink;
+  }
+
+  .side-link[aria-current='page'] {
+    @apply bg-ink font-bold text-white hover:bg-ink hover:text-white;
+  }
+
+  .photo {
+    @apply relative flex h-full w-full items-center justify-center overflow-hidden bg-neutral-900 text-center text-sm text-neutral-200;
+  }
+
+  .photo img {
+    @apply absolute inset-0 h-full w-full object-cover;
+  }
+
+  .hero-shade {
+    background:
+      linear-gradient(90deg, rgba(10, 10, 10, 0.88) 0%, rgba(10, 10, 10, 0.62) 48%, rgba(10, 10, 10, 0.24) 100%),
+      linear-gradient(0deg, rgba(10, 10, 10, 0.72) 0%, transparent 45%);
+  }
+
+  @media (max-width: 640px) {
+    .hero-shade {
+      background:
+        linear-gradient(90deg, rgba(10, 10, 10, 0.9) 0%, rgba(10, 10, 10, 0.68) 100%),
+        linear-gradient(0deg, rgba(10, 10, 10, 0.8) 0%, transparent 50%);
+    }
+  }
+}

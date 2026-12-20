@@ -1,0 +1,242 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return isAuthenticated() && exists(userDocPath(request.auth.uid));
+    }
+
+    function currentUser() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasUserDoc() && currentUser().status == 'active';
+    }
+
+    function isActiveMember() {
+      return isActiveUser() && currentUser().role in ['member', 'super_admin'];
+    }
+
+    function isSuperAdmin() {
+      return isActiveUser() && currentUser().role == 'super_admin';
+    }
+
+    function isUnchanged(field) {
+      return request.resource.data[field] == resource.data[field];
+    }
+
+    // -------------------------------------------------------------------------
+    // Users & Multi-Level Membership (`users/{uid}`)
+    // - Self registration creates ONLY `role: 'unassigned'`, `status: 'active'`,
+    //   empty `levelIds`, empty `divisionIds`.
+    // - Users CANNOT escalate their own role, status, levels, or divisions.
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isSuperAdmin();
+
+      allow create: if (
+        isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'unassigned'
+        && request.resource.data.status == 'active'
+        && request.resource.data.levelIds is list
+        && request.resource.data.levelIds.size() == 0
+        && request.resource.data.divisionIds is list
+        && request.resource.data.divisionIds.size() == 0
+        && request.resource.data.orgTitle == null
+      ) || isSuperAdmin();
+
+      allow update: if isSuperAdmin() || (
+        isOwner(uid)
+        && isActiveUser()
+        && isUnchanged('uid')
+        && isUnchanged('email')
+        && isUnchanged('role')
+        && isUnchanged('status')
+        && isUnchanged('levelIds')
+        && isUnchanged('divisionIds')
+        && isUnchanged('orgTitle')
+        && isUnchanged('createdAt')
+      );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Master Data (Public Read, Super Admin Write)
+    // -------------------------------------------------------------------------
+    match /levels/{levelId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    match /divisions/{divisionId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // External Public Content
+    // -------------------------------------------------------------------------
+    match /sermons/{sermonId} {
+      allow read: if resource.data.isPublished == true || isSuperAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    match /external_requests_info/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    match /sops/{sopId} {
+      allow read: if (
+        (resource.data.audience == 'external' && resource.data.isPublished == true)
+        || (resource.data.audience == 'internal' && resource.data.isPublished == true && isActiveMember())
+        || isSuperAdmin()
+      );
+      allow write: if isSuperAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Internal Department Content (Active Member Read, Super Admin Write)
+    // -------------------------------------------------------------------------
+    match /org_structure/{nodeId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    match /internal_home_content/{docId} {
+      allow read: if (resource.data.isPublished == true && isActiveMember()) || isSuperAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    match /service_guides/{guideId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    match /song_lists/{songListId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    match /schedules_events/{eventId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Attendance Sessions & Records
+    // - Secret `qrToken` is stored in `secrets/qr` (Super Admin read/write only)
+    //   so regular members cannot read the token directly via the client SDK.
+    // - Deterministic path `records/{userId}` enforces 1 record per user/session.
+    // - Server timestamp (`request.time`) enforces expiration and on_time/late.
+    // - Client cannot alter or delete attendance records after submission.
+    // -------------------------------------------------------------------------
+    match /attendance_sessions/{sessionId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+
+      match /secrets/{secretId} {
+        allow read, write: if isSuperAdmin();
+      }
+
+      match /records/{userId} {
+        allow read: if isOwner(userId) || isSuperAdmin();
+
+        allow create: if (
+          isActiveMember()
+          && isOwner(userId)
+          && !exists(/databases/$(database)/documents/attendance_sessions/$(sessionId)/records/$(userId))
+          && get(/databases/$(database)/documents/attendance_sessions/$(sessionId)).data.isActive == true
+          && request.time <= get(/databases/$(database)/documents/attendance_sessions/$(sessionId)).data.expiresAt
+          && request.resource.data.sessionId == sessionId
+          && request.resource.data.userId == userId
+          && request.resource.data.qrTokenSubmitted == get(/databases/$(database)/documents/attendance_sessions/$(sessionId)/secrets/qr).data.qrToken
+          && request.resource.data.scannedAt == request.time
+          && request.resource.data.status == (
+            request.time <= get(/databases/$(database)/documents/attendance_sessions/$(sessionId)).data.onTimeDeadline
+              ? 'on_time'
+              : 'late'
+          )
+        );
+
+        allow update, delete: if isSuperAdmin();
+      }
+    }
+
+    // Collection Group rule for member history & Super Admin reporting
+    match /{path=**}/records/{recordId} {
+      allow read: if isSuperAdmin() || (isActiveMember() && resource.data.userId == request.auth.uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Learning Center, Quizzes & Leaderboard
+    // - Quiz answer keys are strictly hidden from clients (`answer_keys`).
+    // - Single-attempt enforced via deterministic doc ID `{quizId}_{userId}`.
+    // - Full server-side grading & leaderboard writes will run via a trusted
+    //   backend (Netlify Function + Firebase Admin SDK) in S7.
+    // -------------------------------------------------------------------------
+    match /learning_materials/{materialId} {
+      allow read: if (resource.data.isPublished == true && isActiveMember()) || isSuperAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if (resource.data.isPublished == true && isActiveMember()) || isSuperAdmin();
+      allow write: if isSuperAdmin();
+
+      match /questions/{questionId} {
+        allow read: if isActiveMember();
+        allow write: if isSuperAdmin();
+      }
+
+      // Answer keys MUST NOT be readable by members/clients
+      match /answer_keys/{questionId} {
+        allow read, write: if isSuperAdmin();
+      }
+    }
+
+    match /quiz_attempts/{attemptId} {
+      allow read: if isSuperAdmin() || (isActiveMember() && resource.data.userId == request.auth.uid);
+
+      // Quiz attempts MUST be created & graded exclusively via the trusted backend
+      // (`netlify/functions/submit-quiz.js` using Firebase Admin SDK) so clients
+      // cannot forge or manipulate their own scores.
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    match /leaderboards/{year}/entries/{userId} {
+      allow read: if isActiveMember();
+      // Written by trusted server-side grading (Admin SDK) or Super Admin only.
+      allow write: if isSuperAdmin();
+    }
+
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
