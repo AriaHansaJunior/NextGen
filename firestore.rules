@@ -92,6 +92,26 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    match /services/{serviceId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    match /crew_members/{crewId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    match /positions/{positionId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    match /song_library/{songId} {
+      allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
     // -------------------------------------------------------------------------
     // External Public Content
     // -------------------------------------------------------------------------

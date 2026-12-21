@@ -15,24 +15,49 @@ export const internal = [
   ['home','Overview','home'], ['department','About Department','users'], ['guide','Service Guide','book'], ['schedule','Schedule & Projects','calendar'], ['attendance','Attendance','scan'], ['sop','SOP','file'], ['learning','Learning Center','play'], ['leaderboard','Leaderboard','chart'],
 ]
 export const admin = [
-  ['overview','Dashboard Overview','home'], ['users','User Management','users'], ['roles','Role & Membership','users'], ['divisions','Division Management','layers'], ['levels','Level Management','layers'], ['structure','Department Structure','layers'], ['content','External Website Content','file'], ['sermons','Sermon Management','play'], ['events','Schedule & Events','calendar'], ['projects','Project Management','layers'], ['songs','Song Lists','music'], ['guides','Service Guides','book'], ['sessions','Attendance Management','scan'], ['procedures','SOP Management','file'], ['materials','Learning Materials','book'], ['quizzes','Quiz & Questions','file'], ['ranks','Leaderboard Monitoring','chart'], ['media','Media Management','image'],
+  ['overview','Dashboard Overview','home','Manage'],
+  ['users','User Management','users','Master Data'],
+  ['roles','Role & Membership','users','Master Data'],
+  ['crew','Crew Directory','users','Master Data'],
+  ['positions','Position Management','layers','Master Data'],
+  ['divisions','Division Management','layers','Master Data'],
+  ['levels','Level Management','layers','Master Data'],
+  ['services','Service Locations','location','Master Data'],
+  ['song-library','Song Library','music','Master Data'],
+  ['structure','Department Structure','layers','Master Data'],
+  ['events','Schedule & Events','calendar','Operations'],
+  ['projects','Project Management','layers','Operations'],
+  ['songs','Song Lists','music','Operations'],
+  ['guides','Service Guides','book','Operations'],
+  ['sessions','Attendance Management','scan','Operations'],
+  ['procedures','SOP Management','file','Operations'],
+  ['content','External Website Content','file','Content & Learning'],
+  ['sermons','Sermon Management','play','Content & Learning'],
+  ['materials','Learning Materials','book','Content & Learning'],
+  ['quizzes','Quiz & Questions','file','Content & Learning'],
+  ['ranks','Leaderboard Monitoring','chart','Content & Learning'],
+  ['media','Media Management','image','Content & Learning'],
 ]
 export const schemas = {
   users: ['User', ['Name','Email:email','Status:Active|Pending|Deactivated','Role:Member|Super Admin|Unassigned','Service levels:levels','Divisions:divisions','Created:date']],
   roles: ['Role assignment', ['Name','Role:Member|Super Admin|Unassigned','Service levels:levels','Divisions:divisions','Status:Active|Pending|Deactivated']],
-  divisions: ['Division', ['Name','Role','PIC','Color','Overview:textarea','Status:Active|Inactive']],
+  crew: ['Crew member', ['Name','Default Position:ref:positions','Division:ref:divisions','Status:Active|Inactive']],
+  positions: ['Position', ['Name','Division:ref:divisions','Status:Active|Inactive']],
+  services: ['Service location', ['Name','Day:Saturday|Sunday','Song Category:Cornerstone|Teens|Kids','Status:Active|Inactive']],
+  'song-library': ['Song', ['Title','Category:Cornerstone|Teens|Kids','Status:Active|Inactive']],
+  divisions: ['Division', ['Name','Role','PIC:ref:person','Color','Overview:textarea','Status:Active|Inactive']],
   levels: ['Level', ['Name','Order','Status:Active|Inactive']],
-  structure: ['Position', ['Name','Role','Description:textarea','Status:Active|Archived']],
+  structure: ['Position', ['Name:ref:person','Role','Description:textarea','Status:Active|Archived']],
   content: ['Content entry', ['Title','Section:Home|About Us|External SOP','Description:textarea','Status:Published|Draft']],
-  sermons: ['Sermon', ['Title','Date:date','Time:time','Service:Cornerstone|Teens|Kids|Production','Location','YouTube URL:url','Status:Upcoming|Completed','Thumbnail:0|1|2']],
-  events: ['Event', ['Title','Date:date','Time:time','Location','Description:textarea','Status:Scheduled|Completed']],
-  projects: ['Project', ['Title','PIC','Start Date:date','Due Date:date','Description:textarea','Status:Planned|In Progress|Completed']],
-  songs: ['Song list', ['Title:Cornerstone|Teens|Kids','Songs:textarea','Status:Published|Draft']],
-  guides: ['Service guide', ['Title:Kids|Teens|Youth|Production','Preparation:textarea','Practice','Arrival','Responsibilities:textarea','Dress code','Technical requirements:textarea','Status:Published|Draft']],
-  sessions: ['Attendance session', ['Title','Service:Kids|Teens|Youth|Production','Date:date','Start:time','End:time','On-time threshold:time','Status:Open|Closed']],
+  sermons: ['Sermon', ['Title','Date:date','Time:time','Service:ref:services','Location','YouTube URL:url','Status:Upcoming|Completed','Thumbnail:0|1|2']],
+  events: ['Service Schedule', ['Title','Service:ref:services','Week:1|2|3|4|5','Session','Time:time','Crew:crew','Status:Published|Draft']],
+  projects: ['Project', ['Title','PIC:ref:person','Start Date:date','Due Date:date','Description:textarea','Status:Planned|In Progress|Completed']],
+  songs: ['Song list', ['Title:Cornerstone|Teens|Kids','Week:1|2|3|4|5','Songs:songlist','Status:Published|Draft']],
+  guides: ['Service guide', ['Title:ref:levels','Preparation:textarea','Practice','Arrival','Responsibilities:textarea','Dress code','Technical requirements:textarea','Status:Published|Draft']],
+  sessions: ['Attendance session', ['Title','Service:ref:levels','Date:date','Start:time','End:time','On-time threshold:time','Status:Open|Closed']],
   procedures: ['Procedure', ['Title','Category:Operating rules|Equipment|Procedures|Technical','Audience:internal|external','Do:textarea',"Don't:textarea",'Instructions:textarea','Status:Published|Draft']],
-  materials: ['Learning module', ['Title','Division:Camera|Titling|Directing|Audio','Difficulty:Beginner|Intermediate|Advanced','Description:textarea','Instructions:textarea','Status:Published|Draft']],
-  quizzes: ['Quiz', ['Title','Module','Division:Camera|Titling|Directing|Audio','Test:Pre-test|Post-test','Questions:textarea','Status:Published|Draft']],
+  materials: ['Learning module', ['Title','Division:ref:divisions','Difficulty:Beginner|Intermediate|Advanced','Description:textarea','Instructions:textarea','Status:Published|Draft']],
+  quizzes: ['Quiz', ['Title','Module:ref:materials','Division:ref:divisions','Test:Pre-test|Post-test','Questions:textarea','Status:Published|Draft']],
   media: ['Media item', ['Title','Image:image','Status:Published|Draft']],
 }
 
@@ -469,6 +494,80 @@ export const weeklySchedules = {
     },
   ],
 }
+
+seed.services = [
+  { Name: 'Cornerstone', Day: 'Saturday', 'Song Category': 'Cornerstone', Status: 'Active' },
+  { Name: 'Teens', Day: 'Sunday', 'Song Category': 'Teens', Status: 'Active' },
+  { Name: 'Kids - Nginden', Day: 'Sunday', 'Song Category': 'Kids', Status: 'Active' },
+  { Name: 'Kids - Manyar', Day: 'Sunday', 'Song Category': 'Kids', Status: 'Active' },
+  { Name: 'Kids - Citraland', Day: 'Sunday', 'Song Category': 'Kids', Status: 'Active' },
+]
+
+const inferDivisionFromPosition = pos => {
+  const p = String(pos || '').toLowerCase()
+  if (p.includes('titling') || p.includes('lyric') || p.includes('slide')) return 'Titling'
+  if (p.includes('director') || p.includes('switcher') || p.includes('lighting')) return 'Directing'
+  if (p.includes('audio') || p.includes('sound')) return 'Audio'
+  return 'Camera'
+}
+
+const positionMap = new Map()
+const crewMap = new Map()
+Object.values(weeklySchedules).forEach(groups => {
+  groups.forEach(g => {
+    g.sessions.forEach(s => {
+      s.crew.forEach(({ nama, posisi }) => {
+        const cleanPos = String(posisi || '').trim()
+        if (cleanPos && !positionMap.has(cleanPos)) {
+          positionMap.set(cleanPos, { Name: cleanPos, Division: inferDivisionFromPosition(cleanPos), Status: 'Active' })
+        }
+        String(nama || '').split(',').map(x => x.trim()).filter(Boolean).forEach(person => {
+          if (!crewMap.has(person)) {
+            crewMap.set(person, { Name: person, 'Default Position': cleanPos, Division: inferDivisionFromPosition(cleanPos), Status: 'Active' })
+          }
+        })
+      })
+    })
+  })
+})
+seed.positions = [...positionMap.values()]
+seed.crew = [...crewMap.values()]
+
+seed.events = Object.entries(weeklySchedules).flatMap(([week, groups]) =>
+  groups.flatMap(g =>
+    g.sessions.map(s => ({
+      Title: `${g.service} · Week ${week} (${s.label})`,
+      Service: g.service,
+      Week: String(week),
+      Session: s.label,
+      Time: s.time,
+      Crew: s.crew.map(c => `${c.nama} | ${c.posisi}`).join('\n'),
+      Status: 'Published',
+    })),
+  ),
+)
+
+const songLibraryMap = new Map()
+Object.values(weeklySongLists).forEach(cats => {
+  Object.entries(cats).forEach(([Category, songArr]) => {
+    songArr.forEach(title => {
+      const cleanTitle = String(title || '').trim()
+      if (cleanTitle && !songLibraryMap.has(cleanTitle)) {
+        songLibraryMap.set(cleanTitle, { Title: cleanTitle, Category, Status: 'Active' })
+      }
+    })
+  })
+})
+seed['song-library'] = [...songLibraryMap.values()]
+
+seed.songs = Object.entries(weeklySongLists).flatMap(([week, cats]) =>
+  Object.entries(cats).map(([Title, songArr]) => ({
+    Title,
+    Week: String(week),
+    Songs: songArr.join('\n'),
+    Status: 'Published',
+  })),
+)
 
 export const paths = {
   arrow:'M5 12h14m-6-6 6 6-6 6', diagonal:'M6 18 18 6M8 6h10v10', down:'m6 9 6 6 6-6', right:'m9 6 6 6-6 6', user:'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m12-14a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z', 

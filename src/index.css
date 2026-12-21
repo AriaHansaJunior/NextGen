@@ -135,6 +135,15 @@
     @apply min-h-11 w-full border border-border bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-subtle focus:border-ink focus:ring-1 focus:ring-ink focus:outline-none;
   }
 
+  .combo-opt {
+    @apply block w-full px-3 py-2 text-left text-sm text-ink transition-colors hover:bg-paper;
+  }
+
+  .combo-opt.is-active,
+  .combo-opt[aria-selected='true'] {
+    @apply bg-paper font-bold text-ink;
+  }
+
   .panel {
     @apply border border-line bg-surface p-5 md:p-6;
   }

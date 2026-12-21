@@ -1,5 +1,5 @@
 import './index.css'
-import { dateAt, stamp, iso, year, levels, divisions, internal, admin, schemas, seed, resultsSeed, paths, getMonthWeeks, weeklySchedules, weeklySongLists } from './nextgen-data'
+import { dateAt, stamp, iso, year, levels, divisions, internal, admin, schemas, seed, resultsSeed, paths, getMonthWeeks } from './nextgen-data'
 import { buildWhatsappUrl, fetchExternalPublicData } from './services/firebase/external.js'
 import {
   createInitialUserProfile,
@@ -21,7 +21,15 @@ import {
   validateAttendanceCheckIn,
 } from './services/attendance/attendance.js'
 import { aggregateAnnualLeaderboard, gradeQuizSubmission, validateSingleAttempt } from './services/learning/scoring.js'
-import { canDeleteDivision, canDeleteLevel, normalizeContentPublication, validateUserAdminUpdate } from './services/admin/admin.js'
+import {
+  ADMIN_COLLECTION_MAP,
+  canDeleteDivision,
+  canDeleteLevel,
+  deleteAdminDocumentFirestore,
+  normalizeContentPublication,
+  saveAdminDocumentFirestore,
+  validateUserAdminUpdate,
+} from './services/admin/admin.js'
 
 let qrModulePromise = null
 const loadQrModule = () => (qrModulePromise ??= import('./services/attendance/qr.js'))
@@ -63,7 +71,7 @@ const member = () => state.firebaseProfile || get('users', state.user)
 const initials = value => value?.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() || 'NG'
 const avatar = value => `<span class="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-paper font-mono text-xs font-medium text-ink" aria-hidden="true">${clean(initials(value))}</span>`
 const LOCAL_SESSION_KEY = 'nextgen_local_session'
-const state = { user: null, firebaseProfile: null, menu: false, sidebarOpen: true, profileMenu: false, notifMenu: false, guide: 'Kids', category: 'All', scheduleWeek: 1, learning: 'All', annual: year, checks: new Set(), records: [], query: '', filter: 'All', sort: 'asc', page: 1, drill: null, quiz: null, message: '' }
+const state = { user: null, firebaseProfile: null, menu: false, sidebarOpen: true, profileMenu: false, notifMenu: false, guide: 'Kids', category: 'All', scheduleWeek: 1, adminWeek: 1, learning: 'All', annual: year, checks: new Set(), records: [], query: '', filter: 'All', sort: 'asc', page: 1, drill: null, quiz: null, message: '' }
 if (!isFirebaseConfigured()) {
   try {
     const savedId = sessionStorage.getItem(LOCAL_SESSION_KEY)
@@ -275,8 +283,16 @@ function workspace(area, key, body) {
   const nav = isAdmin ? admin : internal
   const display = nav.find(([id]) => id === key)?.[1] || 'Overview'
   const homeHref = `#/${area}/${isAdmin ? 'overview' : 'home'}`
-  const sideNav = `<nav aria-label="${isAdmin ? 'Admin' : 'Member'} navigation" class="grid gap-0.5 p-3">
-    <p class="px-3 py-2 font-mono text-xs font-medium uppercase tracking-[.14em] text-subtle">${isAdmin ? 'Manage' : 'Workspace'}</p>
+  const sideNav = isAdmin
+    ? `<nav aria-label="Admin navigation" class="grid gap-0.5 p-3">${admin.map(([id, label, , group], idx) => {
+      const prevGroup = idx > 0 ? admin[idx - 1][3] : null
+      const heading = group && group !== prevGroup
+        ? `<p class="px-3 ${idx ? 'mt-3 border-t border-line pt-3' : 'pt-2'} pb-1.5 font-mono text-[11px] font-medium uppercase tracking-[.14em] text-subtle">${clean(group)}</p>`
+        : ''
+      return `${heading}<a href="#/admin/${id}" class="side-link" data-nav-link ${id === key ? 'aria-current="page"' : ''}><span class="truncate">${label}</span></a>`
+    }).join('')}</nav>`
+    : `<nav aria-label="Member navigation" class="grid gap-0.5 p-3">
+    <p class="px-3 py-2 font-mono text-xs font-medium uppercase tracking-[.14em] text-subtle">Workspace</p>
     ${nav.map(([id, label]) => `<a href="#/${area}/${id}" class="side-link" data-nav-link ${id === key ? 'aria-current="page"' : ''}><span class="truncate">${label}</span></a>`).join('')}
   </nav>`
 
@@ -345,7 +361,7 @@ function tabs(items, selected, name) {
 }
 
 function memberHome() {
-  const upcomingEvents = read('events').filter(r => r.Status === 'Scheduled' && r.Date >= iso()).sort((a, b) => a.Date.localeCompare(b.Date)).slice(0, 2)
+  const upcomingEvents = published('events').slice(0, 3)
   const activeProjects = read('projects').slice(0, 2)
   const entries = [
     ['guide', 'Service Guide', 'Prepare your materials and track your service checklist.'],
@@ -366,7 +382,7 @@ function memberHome() {
     ['Mission', 'Support every service with reliable production, clear communication, and careful preparation.'],
     ['Values', 'Serve together. Practice consistently. Take care of people and equipment.'],
   ].map(([a, b]) => panel(`${sub(a)}${text(b)}`)).join(''))}
-  <section class="mt-9">${grid(panel(`${sub('Upcoming Schedule')}${upcomingEvents.length ? upcomingEvents.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0"><p class="font-mono text-xs uppercase tracking-wide text-subtle">${clean(stamp(r.Date))} · ${formattedTime(r.Time)}</p><p class="mt-1 font-bold">${clean(r.Title)}</p><p class="text-sm text-subtle">${clean(r.Location)}</p></div>`).join('') : text('No upcoming scheduled events.', 'text-sm')}<div class="mt-4">${link('View all schedules', '#/member/schedule', 'btn-soft')}</div>`) + panel(`${sub('Active Projects')}${activeProjects.length ? activeProjects.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0"><div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">${clean(r.Title)}</p>${tag(r.Status)}</div><p class="mt-1 text-sm text-subtle">${clean(r.Timeline)} · ${clean(r.Team)}</p></div>`).join('') : text('No active projects.', 'text-sm')}<div class="mt-4">${link('View projects', '#/member/schedule', 'btn-soft')}</div>`), 'md:grid-cols-2')}</section>
+  <section class="mt-9">${grid(panel(`${sub('Upcoming Schedule')}${upcomingEvents.length ? upcomingEvents.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0"><p class="font-mono text-xs uppercase tracking-wide text-subtle">Week ${clean(r.Week || '1')} · ${clean(r.Session || '')} ${r.Time ? `· ${clean(r.Time)}` : ''}</p><p class="mt-1 font-bold">${clean(r.Service || r.Title)}</p></div>`).join('') : text('No upcoming scheduled events.', 'text-sm')}<div class="mt-4">${link('View all schedules', '#/member/schedule', 'btn-soft')}</div>`) + panel(`${sub('Active Projects')}${activeProjects.length ? activeProjects.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0"><div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">${clean(r.Title)}</p>${tag(r.Status)}</div><p class="mt-1 text-sm text-subtle">${clean(r.PIC || r.Team || '—')} · ${r['Due Date'] ? clean(stamp(r['Due Date'])) : clean(r.Timeline || '')}</p></div>`).join('') : text('No active projects.', 'text-sm')}<div class="mt-4">${link('View projects', '#/member/schedule', 'btn-soft')}</div>`), 'md:grid-cols-2')}</section>
   <section class="mt-9">${sub('Latest Documentation')}${grid(published('media').map(m => `<article class="card-media"><div class="card-media-thumb">${photo(m.Image, m.Title, 'aspect-[2]')}</div><p class="pt-3.5 text-sm font-bold">${clean(m.Title)}</p></article>`).join('') || empty('No documentation yet'))}</section>
   <section class="mt-9">${sub('Explore the workspace')}${grid(entries.map(([id, label, desc]) => `<div class="panel flex flex-col justify-between"><div><h3 class="text-lg font-bold tracking-[-.02em]">${label}</h3>${text(desc, 'mt-2 text-sm')}</div><div class="mt-5">${link('Open', `#/member/${id}`, 'btn-navy')}</div></div>`).join(''))}</section>`
 }
@@ -388,11 +404,32 @@ function guide() {
 
 function schedule() {
   const songCategories = ['Cornerstone', 'Teens', 'Kids']
+  const activeServices = read('services').filter(s => s.Status !== 'Inactive')
+  const serviceOrder = activeServices.length
+    ? activeServices.map(s => s.Name)
+    : ['Cornerstone', 'Teens', 'Kids - Nginden', 'Kids - Manyar', 'Kids - Citraland']
   const monthWeeks = getMonthWeeks()
   const activeWeekObj = monthWeeks.find(w => w.week === state.scheduleWeek) || monthWeeks[0]
   const activeWeekNum = activeWeekObj?.week || 1
-  const rosterGroups = weeklySchedules[activeWeekNum] || []
-  const weekSongs = weeklySongLists[activeWeekNum] || null
+  const weekStr = String(activeWeekNum)
+  const weekEventRows = published('events').filter(r => String(r.Week) === weekStr)
+  const rosterGroups = serviceOrder
+    .map(service => {
+      const rows = weekEventRows.filter(r => r.Service === service)
+      if (!rows.length) return null
+      const svcMeta = activeServices.find(s => s.Name === service)
+      const dayKey = svcMeta ? (svcMeta.Day === 'Saturday' ? 'saturday' : 'sunday') : (service === 'Cornerstone' ? 'saturday' : 'sunday')
+      const sessions = rows.map(r => ({
+        label: r.Session || 'Sesi 1',
+        time: r.Time || '',
+        crew: list(r.Crew).map(line => {
+          const [nama, posisi] = line.split('|').map(x => x.trim())
+          return { nama: nama || '—', posisi: posisi || '—' }
+        }),
+      })).filter(s => s.crew.length > 0)
+      return sessions.length ? { service, dayKey, sessions } : null
+    })
+    .filter(Boolean)
   const projects = read('projects')
 
   const renderServiceRoster = group => {
@@ -435,14 +472,12 @@ function schedule() {
       </div>
       <label class="inline-flex shrink-0 items-center gap-2 text-sm font-bold">
         <span class="sr-only">Select week</span>
-        <select class="field !w-auto min-w-[140px]" data-input="scheduleWeek" aria-label="Select week">
-          ${monthWeeks.map(w => `<option value="${w.week}" ${w.week === activeWeekNum ? 'selected' : ''}>${clean(w.label)}</option>`).join('')}
-        </select>
+        ${searchableSelect({ options: monthWeeks.map(w => ({ value: String(w.week), label: w.label })), value: String(activeWeekNum), placeholder: 'Select week…', cls: 'min-w-[150px]', valueAttrs: 'data-input="scheduleWeek"', ariaLabel: 'Select week' })}
       </label>
     </div>` +
     `<section>${sub('Song List')}${grid(songCategories.map(category => {
-      const songs = weekSongs?.[category] || published('songs').filter(r => r.Title === category).flatMap(r => list(r.Songs))
-      return panel(`<h3 class="subheading mb-3">${category}</h3><ol class="list-decimal space-y-2 pl-5 text-sm">${songs.map(s => `<li>${clean(s)}</li>`).join('') || '<li>No songs published.</li>'}</ol>`)
+      const songs = published('songs').filter(r => r.Title === category && String(r.Week) === weekStr).flatMap(r => list(r.Songs))
+      return panel(`<h3 class="subheading mb-3">${category}</h3><ol class="list-decimal space-y-2 pl-5 text-sm">${songs.map(s => `<li>${clean(s)}</li>`).join('') || '<li>No songs published for this week.</li>'}</ol>`)
     }).join(''), 'md:grid-cols-3')}</section>` +
     `<section class="mt-9">
       <div class="panel">
@@ -517,22 +552,126 @@ function rankings() {
     year: state.annual,
   })
   const max = Math.max(100, ...ranks.map(r => r.totalScore))
-  return titleBlock('Annual scores', 'Leaderboard', 'Rankings use verified scores from completed tests per calendar year, with each division shown as its own segment.') + `<div class="panel"><div class="mb-5 flex flex-wrap items-center justify-between gap-4"><div class="flex flex-wrap gap-2">${divisions.map(d => `<span class="badge"><span class="size-2.5 shrink-0" style="background:${d.color}"></span>${d.name}</span>`).join('')}</div><label class="inline-flex items-center gap-2 text-sm font-bold">Year <select class="field !w-auto" data-input="annual">${[...new Set([year - 2, year - 1, year, year + 1, 2026, 2027])].sort().map(y => `<option ${state.annual === y ? 'selected' : ''}>${y}</option>`).join('')}</select></label></div>
+  return titleBlock('Annual scores', 'Leaderboard', 'Rankings use verified scores from completed tests per calendar year, with each division shown as its own segment.') + `<div class="panel"><div class="mb-5 flex flex-wrap items-center justify-between gap-4"><div class="flex flex-wrap gap-2">${divisions.map(d => `<span class="badge"><span class="size-2.5 shrink-0" style="background:${d.color}"></span>${d.name}</span>`).join('')}</div><label class="inline-flex items-center gap-2 text-sm font-bold">Year ${searchableSelect({ options: [...new Set([year - 2, year - 1, year, year + 1, 2026, 2027])].sort().map(String), value: String(state.annual), placeholder: 'Year…', cls: 'w-[120px]', valueAttrs: 'data-input="annual"', ariaLabel: 'Select year' })}</label></div>
   ${ranks.length ? `<ol class="grid">${ranks.map((r, i) => { const parts = divisions.map(d => r.divisionScores[d.name] || 0); return `<li class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line py-4 md:grid-cols-[36px_minmax(150px,1fr)_minmax(160px,1.3fr)_75px]"><span class="font-mono text-sm text-subtle">${String(i + 1).padStart(2, '0')}</span><div class="flex min-w-0 items-center gap-2.5">${avatar(r.displayName)}<strong class="truncate">${clean(r.displayName)}</strong></div><div class="col-span-full row-start-2 md:col-span-1 md:row-auto"><div class="flex h-3 w-full overflow-hidden border border-line bg-paper" role="img" aria-label="${parts.map((p, j) => `${divisions[j].name}: ${p}`).join(', ')}">${parts.map((p, j) => `<span style="width:${p / max * 100}%;background:${divisions[j].color}" title="${divisions[j].name}: ${p}"></span>`).join('')}</div></div><span class="col-start-3 row-start-1 text-right font-mono text-sm font-medium md:col-start-4 md:row-auto">${r.totalScore} pts</span></li>` }).join('')}</ol>` : empty('No scores for this year.', 'Select a different annual period to see completed results.')}</div>`
 }
 
 const memberPages = { home: memberHome, department, guide, schedule, attendance, sop, learning, leaderboard: rankings }
 
+const toTimeInputValue = value => {
+  const m = String(value || '').trim().match(/^(\d{1,2})[:.](\d{2})/)
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''
+}
+const formatWibTime = value => {
+  const m = String(value || '').trim().match(/^(\d{1,2})[:.](\d{2})/)
+  return m ? `${m[1].padStart(2, '0')}.${m[2]} WIB` : String(value || '').trim()
+}
+const parseCrewRows = value => {
+  const rows = list(value).map(line => {
+    const [nama = '', posisi = ''] = line.split('|').map(x => x.trim())
+    return { nama, posisi }
+  }).filter(r => r.nama || r.posisi)
+  return rows.length ? rows : [{ nama: '', posisi: '' }]
+}
+const masterOptions = refKey => {
+  if (refKey === 'crew') {
+    const names = read('crew').filter(r => r.Status !== 'Inactive').map(r => r.Name)
+    return [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  }
+  if (refKey === 'person') {
+    const crewNames = read('crew').filter(r => r.Status !== 'Inactive').map(r => r.Name)
+    const userNames = read('users').filter(u => u.Status !== 'Deactivated').map(u => u.Name)
+    return [...new Set([...crewNames, ...userNames].filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  }
+  if (refKey === 'positions') {
+    const names = read('positions').filter(r => r.Status !== 'Inactive').map(r => r.Name)
+    return [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  }
+  if (refKey === 'divisions') {
+    const active = read('divisions').filter(d => d.Status !== 'Inactive').map(d => d.Name)
+    return active.length ? active : divisions.map(d => d.name)
+  }
+  if (refKey === 'levels') {
+    const active = read('levels').filter(l => l.Status !== 'Inactive').map(l => l.Name)
+    return active.length ? active : levels
+  }
+  if (refKey === 'services') {
+    const active = read('services').filter(s => s.Status !== 'Inactive').map(s => s.Name)
+    return active.length ? active : ['Cornerstone', 'Teens', 'Kids - Nginden', 'Kids - Manyar', 'Kids - Citraland']
+  }
+  if (refKey === 'materials') {
+    return read('materials').map(m => m.Title).filter(Boolean)
+  }
+  if (refKey === 'songs') {
+    const names = read('song-library').filter(s => s.Status !== 'Inactive').map(s => s.Title)
+    return [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  }
+  return []
+}
+
+function searchableSelect({ name = '', options = [], value = '', placeholder = 'Search or select…', required = false, cls = '', valueAttrs = '', ariaLabel = '' }) {
+  const normalized = options.map(opt => (typeof opt === 'string' ? { value: opt, label: opt } : { value: String(opt.value), label: String(opt.label) }))
+  const strVal = String(value ?? '')
+  if (strVal && !normalized.some(o => o.value === strVal)) {
+    normalized.unshift({ value: strVal, label: strVal })
+  }
+  const active = normalized.find(o => o.value === strVal)
+  const selectedVal = active ? active.value : ''
+  const selectedLabel = active ? active.label : ''
+  return `<div class="combo relative ${cls}" data-combo>
+    <input type="hidden" ${name ? `name="${clean(name)}"` : ''} value="${clean(selectedVal)}" data-combo-value ${valueAttrs}>
+    <input type="text" class="field pr-9" data-combo-input autocomplete="off" value="${clean(selectedLabel)}" placeholder="${clean(placeholder)}" ${required ? 'required' : ''} ${ariaLabel ? `aria-label="${clean(ariaLabel)}"` : ''} role="combobox" aria-autocomplete="list" aria-expanded="false">
+    <span class="pointer-events-none absolute inset-y-0 right-0 flex w-9 items-center justify-center text-subtle" aria-hidden="true">${icon('down', 15)}</span>
+    <div class="combo-menu fixed z-[100] hidden max-h-56 overflow-y-auto border border-border bg-surface py-1 shadow-xl" data-combo-menu role="listbox">
+      ${normalized.map(o => `<button type="button" role="option" class="combo-opt" data-combo-opt data-value="${clean(o.value)}" data-label="${clean(o.label)}" aria-selected="${o.value === selectedVal ? 'true' : 'false'}">${clean(o.label)}</button>`).join('')}
+      <div class="combo-empty hidden px-3 py-2 text-xs text-subtle" data-combo-empty>No matching options.</div>
+    </div>
+  </div>`
+}
+
+const crewRowHtml = (nama = '', posisi = '') => {
+  const crewOpts = masterOptions('crew')
+  const posOpts = masterOptions('positions')
+  return `<div class="crew-row grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+  ${searchableSelect({ name: 'crewNama', options: crewOpts, value: nama, placeholder: 'Cari nama…', valueAttrs: 'data-crew-nama', ariaLabel: 'Nama pelayan' })}
+  ${searchableSelect({ name: 'crewPosisi', options: posOpts, value: posisi, placeholder: 'Cari posisi…', valueAttrs: 'data-crew-posisi', ariaLabel: 'Posisi pelayan' })}
+  <button type="button" data-act="remove-crew" class="btn btn-outline !min-h-11 !px-3" aria-label="Hapus baris pelayan">${icon('close', 14)}</button>
+</div>`
+}
+
+const songRowHtml = (songTitle = '') => {
+  const songOpts = masterOptions('songs')
+  return `<div class="song-row grid grid-cols-[1fr_auto] items-center gap-2">
+  ${searchableSelect({ name: 'songItem', options: songOpts, value: songTitle, placeholder: 'Cari lagu…', ariaLabel: 'Judul lagu' })}
+  <button type="button" data-act="remove-song" class="btn btn-outline !min-h-11 !px-3" aria-label="Hapus lagu">${icon('close', 14)}</button>
+</div>`
+}
+
 function field(name, type = 'text', value = '', required = true, attrs = '') {
   const label = `<span class="block text-sm font-bold text-ink">${clean(name)}</span>`
   const base = `name="${clean(name)}" class="field${type === 'password' ? ' pr-11' : ''}" ${required ? 'required' : ''} ${attrs}`
+  if (type === 'crew') {
+    const rows = parseCrewRows(value)
+    return `<fieldset class="grid gap-2 border border-border p-3"><legend class="px-1 text-sm font-bold text-ink">${clean(name)}</legend><div class="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-mono uppercase tracking-wide text-subtle"><span>Nama (Crew Directory)</span><span>Posisi (Position Master)</span><span class="w-10"></span></div><div data-crew-list class="grid gap-2">${rows.map(r => crewRowHtml(r.nama, r.posisi)).join('')}</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1">${act('Add crew member', 'add-crew', 'btn-soft !min-h-9 !px-3 !py-1.5 text-xs')}<span class="text-xs text-subtle">Kelola daftar di Crew Directory &amp; Position Management</span></div></fieldset>`
+  }
+  if (type === 'songlist') {
+    const rows = list(value)
+    const items = rows.length ? rows : ['']
+    return `<fieldset class="grid gap-2 border border-border p-3"><legend class="px-1 text-sm font-bold text-ink">${clean(name)}</legend><div data-song-list class="grid gap-2">${items.map(s => songRowHtml(s)).join('')}</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1">${act('Add song', 'add-song', 'btn-soft !min-h-9 !px-3 !py-1.5 text-xs')}<span class="text-xs text-subtle">Kelola daftar lagu di Song Library</span></div></fieldset>`
+  }
+  if (type.startsWith('ref:')) {
+    const refKey = type.slice(4)
+    const opts = masterOptions(refKey)
+    return `<label class="grid gap-1.5">${label}${searchableSelect({ name, options: opts, value: value || '', placeholder: `Cari ${name.toLowerCase()}…`, required })}</label>`
+  }
+  const inputVal = type === 'time' ? toTimeInputValue(value) : value
   let control = type === 'textarea'
     ? `<textarea rows="3" ${base}>${clean(value)}</textarea>`
     : type.includes('|')
-      ? `<select ${base}>${type.split('|').map(t => `<option ${t === value ? 'selected' : ''}>${clean(t)}</option>`).join('')}</select>`
+      ? searchableSelect({ name, options: type.split('|'), value: value || type.split('|')[0], placeholder: `Cari ${name.toLowerCase()}…`, required })
       : type === 'password'
         ? `<div class="relative"><input type="password" ${base} value="${clean(value)}"><button type="button" data-act="toggle-pw" aria-label="Show password" aria-pressed="false" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-subtle transition-colors hover:text-ink">${icon('eye', 18)}</button></div>`
-        : `<input type="${type === 'image' ? 'file' : type}" ${base} ${type === 'image' ? 'accept="image/png,image/jpeg,image/webp" data-upload' : `value="${clean(value)}"`}>`
+        : `<input type="${type === 'image' ? 'file' : type}" ${base} ${type === 'image' ? 'accept="image/png,image/jpeg,image/webp" data-upload' : `value="${clean(inputVal)}"`}>`
   if (type === 'levels') {
     const levelNames = read('levels').length ? read('levels').map(l => l.Name) : levels
     return `<fieldset class="border border-border px-3 pb-2"><legend class="px-1 text-sm font-bold text-ink">${clean(name)}</legend><div class="flex flex-wrap gap-x-4">${levelNames.map(x => `<label class="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" class="size-4 accent-black" name="${clean(name)}" value="${clean(x)}" ${value?.includes(x) ? 'checked' : ''}>${clean(x)}</label>`).join('')}</div></fieldset>`
@@ -576,13 +715,107 @@ function adminTable(key) {
   const matched = data.filter(r => Object.values(r).join(' ').toLowerCase().includes(state.query.toLowerCase()) && (state.filter === 'All' || r.Status === state.filter)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)) * (state.sort === 'asc' ? 1 : -1))
   const pages = Math.max(1, Math.ceil(matched.length / 5)); state.page = Math.min(state.page, pages)
   const label = admin.find(x => x[0] === key)[1]
-  const toolbar = `<div class="mb-4 flex flex-wrap items-end gap-3"><label class="grid min-w-[200px] grow gap-1.5 text-sm font-bold">Search<input class="field" type="search" data-input="search" placeholder="Search records" value="${clean(state.query)}"></label><label class="grid gap-1.5 text-sm font-bold">Status<select class="field" data-input="filter">${['All', ...options].map(s => `<option ${s === state.filter ? 'selected' : ''}>${clean(s)}</option>`).join('')}</select></label><label class="grid gap-1.5 text-sm font-bold">Sort by name<select class="field" data-input="sort"><option value="asc" ${state.sort === 'asc' ? 'selected' : ''}>A–Z</option><option value="desc" ${state.sort === 'desc' ? 'selected' : ''}>Z–A</option></select></label>${key === 'roles' ? '' : act(`Add ${singular.toLowerCase()}`, `edit:${key}`, 'btn-whatsapp')}</div>`
+  const toolbar = `<div class="mb-4 flex flex-wrap items-end gap-3"><label class="grid min-w-[200px] grow gap-1.5 text-sm font-bold">Search<input class="field" type="search" data-input="search" placeholder="Search records" value="${clean(state.query)}"></label><label class="grid gap-1.5 text-sm font-bold">Status${searchableSelect({ options: ['All', ...options], value: state.filter, placeholder: 'Status…', cls: 'min-w-[140px]', valueAttrs: 'data-input="filter"', ariaLabel: 'Filter by status' })}</label><label class="grid gap-1.5 text-sm font-bold">Sort by name${searchableSelect({ options: [{ value: 'asc', label: 'A–Z' }, { value: 'desc', label: 'Z–A' }], value: state.sort, placeholder: 'Sort…', cls: 'min-w-[120px]', valueAttrs: 'data-input="sort"', ariaLabel: 'Sort by name' })}</label>${key === 'roles' ? '' : act(`Add ${singular.toLowerCase()}`, `edit:${key}`, 'btn-whatsapp')}</div>`
   const isUserTable = key === 'users' || key === 'roles'
   return titleBlock('Administration', label, `${matched.length} matching ${matched.length === 1 ? 'record' : 'records'} · Demo data for this session`) +
     toolbar +
     (matched.length ? table([...cols, 'Actions'], matched.slice((state.page - 1) * 5, state.page * 5).map(r => [...cols.map(c => c === 'Status' ? tag(r[c]) : c === 'Image' && r[c] ? photo(r[c], r.Title, '!h-12 !w-20 border border-line') : clean(Array.isArray(r[c]) ? r[c].join(', ') || '—' : r[c] || '—')), `<div class="flex flex-wrap gap-1.5">${act('View', `view:${key}:${r.id}`, 'btn-soft !min-h-9 !px-3 !py-1.5')}${act('Edit', `edit:${key}:${r.id}`, 'btn-navy !min-h-9 !px-3 !py-1.5')}${isUserTable ? (r.Status === 'Deactivated' ? act('Activate', `activate:${key}:${r.id}`, 'btn-whatsapp !min-h-9 !px-3 !py-1.5') : act('Deactivate', `deactivate:${key}:${r.id}`, 'btn-danger !min-h-9 !px-3 !py-1.5')) : act('Delete', `delete:${key}:${r.id}`, 'btn-danger !min-h-9 !px-3 !py-1.5')}</div>`])) : empty('No matching records.', 'Change your filters or add a record.')) +
     `<div class="mt-4 flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-semibold text-subtle">Page ${state.page} of ${pages}</p><div class="flex gap-2"><button type="button" class="btn btn-soft" data-act="page:${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Previous</button><button type="button" class="btn btn-soft" data-act="page:${state.page + 1}" ${state.page >= pages ? 'disabled' : ''}>Next</button></div></div>` +
     (key === 'sessions' ? `<section class="mt-8">${sub('Attendance report')}${historyTable(state.records, true)}</section>` : key === 'quizzes' ? `<section class="mt-8">${sub('Participant results')}${table(['Member', 'Division', 'Score', 'Attempt'], results.map(r => [clean(get('users', r.user)?.Name || 'Former member'), clean(r.division), `${r.score}%`, 'Completed']))}</section>` : '')
+}
+
+function adminEventsPage() {
+  const activeServices = read('services').filter(s => s.Status !== 'Inactive')
+  const serviceOrder = activeServices.length
+    ? activeServices.map(s => s.Name)
+    : ['Cornerstone', 'Teens', 'Kids - Nginden', 'Kids - Manyar', 'Kids - Citraland']
+  const songCategories = ['Cornerstone', 'Teens', 'Kids']
+  const monthWeeks = getMonthWeeks()
+  const activeWeekObj = monthWeeks.find(w => w.week === state.adminWeek) || monthWeeks[0]
+  const activeWeekNum = activeWeekObj?.week || 1
+  const weekStr = String(activeWeekNum)
+  const weekEvents = read('events')
+    .filter(r => String(r.Week) === weekStr)
+    .sort((a, b) => serviceOrder.indexOf(a.Service) - serviceOrder.indexOf(b.Service) || (a.Session || '').localeCompare(b.Session || ''))
+  const weekSongs = read('songs')
+    .filter(r => String(r.Week) === weekStr)
+    .sort((a, b) => songCategories.indexOf(a.Title) - songCategories.indexOf(b.Title))
+
+  const weekOptions = monthWeeks.map(w => ({ value: String(w.week), label: w.label }))
+  const dateHint = activeWeekObj ? `Sabtu: ${activeWeekObj.saturday} · Minggu: ${activeWeekObj.sunday}` : ''
+
+  const scheduleContent = weekEvents.length
+    ? `<div class="grid gap-4">${weekEvents.map(r => {
+      const crewList = list(r.Crew).map(line => {
+        const [nama = '—', posisi = '—'] = line.split('|').map(x => x.trim())
+        return { nama, posisi }
+      })
+      return `<article class="panel">
+        <div class="mb-3 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-base font-bold text-ink">${clean(r.Service || nameOf(r))}</h3>
+              <span class="badge">${clean(r.Session || 'Sesi 1')}</span>
+              ${r.Time ? `<span class="font-mono text-sm font-medium text-subtle">${clean(r.Time)}</span>` : ''}
+              ${tag(r.Status || 'Draft')}
+            </div>
+            <p class="mt-1 text-xs text-subtle">${clean(r.Title)}</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${act('Edit', `edit:events:${r.id}`, 'btn-navy !min-h-9 !px-3 !py-1.5')}
+            ${act('Delete', `delete:events:${r.id}`, 'btn-danger !min-h-9 !px-3 !py-1.5')}
+          </div>
+        </div>
+        ${crewList.length ? table(['Nama', 'Posisi'], crewList.map(c => [`<span class="font-medium text-ink">${clean(c.nama)}</span>`, clean(c.posisi)])) : empty('No crew added yet.', 'Click Edit to add crew members.')}
+      </article>`
+    }).join('')}</div>`
+    : empty(`No service schedules for Week ${activeWeekNum}.`, 'Click “Add crew / schedule” to create one for this week.')
+
+  const songsContent = weekSongs.length
+    ? grid(weekSongs.map(r => `<article class="panel flex flex-col">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="subheading">${clean(r.Title)}</h3>
+          ${tag(r.Status || 'Draft')}
+        </div>
+        <ol class="mb-4 list-decimal space-y-1.5 pl-5 text-sm">
+          ${list(r.Songs).map(s => `<li>${clean(s)}</li>`).join('') || '<li>No songs added yet.</li>'}
+        </ol>
+        <div class="mt-auto flex flex-wrap gap-1.5 border-t border-line pt-3">
+          ${act('Edit', `edit:songs:${r.id}`, 'btn-navy !min-h-9 !px-3 !py-1.5')}
+          ${act('Delete', `delete:songs:${r.id}`, 'btn-danger !min-h-9 !px-3 !py-1.5')}
+        </div>
+      </article>`).join(''), 'md:grid-cols-3')
+    : empty(`No song lists for Week ${activeWeekNum}.`, 'Click “Add songs” to create a set list for this week.')
+
+  return `<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <div class="eyebrow mb-2.5 text-subtle">Administration</div>
+        <h1 class="heading" tabindex="-1" id="page-heading">Schedule & Events</h1>
+        ${text(`Kelola jadwal pelayanan, crew, dan lagu per minggu.${dateHint ? ` ${dateHint}` : ''}`, 'mt-2')}
+      </div>
+      <div class="flex flex-wrap items-end gap-2.5">
+        <label class="grid gap-1 text-xs font-mono uppercase tracking-wider text-subtle">
+          Week Filter
+          ${searchableSelect({ options: weekOptions, value: String(activeWeekNum), placeholder: 'Select week…', cls: 'min-w-[150px] font-sans text-sm font-bold text-ink', valueAttrs: 'data-input="adminWeek"', ariaLabel: 'Select week' })}
+        </label>
+        ${act('Add crew / schedule', 'edit:events', 'btn-whatsapp')}
+        ${act('Add songs', 'edit:songs', 'btn-navy')}
+      </div>
+    </div>` +
+    `<section class="mb-9">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        ${sub(`Service Schedule & Crew · Week ${activeWeekNum}`)}
+        <span class="badge">${weekEvents.length} ${weekEvents.length === 1 ? 'schedule' : 'schedules'}</span>
+      </div>
+      ${scheduleContent}
+    </section>` +
+    `<section>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        ${sub(`Song Lists · Week ${activeWeekNum}`)}
+        <span class="badge">${weekSongs.length} ${weekSongs.length === 1 ? 'list' : 'lists'}</span>
+      </div>
+      ${songsContent}
+    </section>`
 }
 
 function render() {
@@ -596,11 +829,11 @@ function render() {
   const [, area, key] = path.split('/')
   let body
   if (area === 'member') body = workspace(area, key, (memberPages[key] || memberHome)())
-  else if (area === 'admin') body = workspace(area, key, key === 'ranks' ? rankings() : schemas[key] ? adminTable(key) : overview())
+  else if (area === 'admin') body = workspace(area, key, key === 'ranks' ? rankings() : key === 'events' ? adminEventsPage() : schemas[key] ? adminTable(key) : overview())
   else body = publicNav(path) + (path === '/about' ? about() + footer() : path === '/signup' || path === '/login' ? auth(path) : path === '/pending' ? pending() : publicHome() + footer())
 
   const prevSideScroll = root.querySelector('#side')?.scrollTop ?? 0
-  root.innerHTML = `<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:border focus:border-ink focus:bg-white focus:px-4 focus:py-2 focus:font-bold" data-act="main">Skip to content</a>${body}<div id="toast" role="status" aria-live="polite" class="fixed right-4 bottom-4 z-50 flex max-w-[90vw] items-center gap-3 border border-white/25 bg-ink px-4 py-3 text-sm font-semibold text-white shadow-lg" ${state.message ? '' : 'hidden'}><span data-toast-text>${clean(state.message)}</span><button type="button" data-act="dismiss-toast" aria-label="Dismiss notification" class="inline-flex size-6 items-center justify-center text-neutral-300 hover:text-white">${icon('close', 14)}</button></div><dialog class="fixed inset-0 m-auto max-h-[90dvh] w-[min(92vw,630px)] overflow-y-auto border border-line bg-surface p-5 shadow-2xl md:p-7" aria-labelledby="dialog-title"></dialog>`
+  root.innerHTML = `<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:border focus:border-ink focus:bg-white focus:px-4 focus:py-2 focus:font-bold" data-act="main">Skip to content</a>${body}<div id="toast" role="status" aria-live="polite" class="fixed right-4 bottom-4 z-50 flex max-w-[90vw] items-center gap-3 border border-white/25 bg-ink px-4 py-3 text-sm font-semibold text-white shadow-lg" ${state.message ? '' : 'hidden'}><span data-toast-text>${clean(state.message)}</span><button type="button" data-act="dismiss-toast" aria-label="Dismiss notification" class="inline-flex size-6 items-center justify-center text-neutral-300 hover:text-white">${icon('close', 14)}</button></div><dialog class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(92vw,660px)] flex-col overflow-hidden border border-line bg-surface p-0 shadow-2xl open:flex" aria-labelledby="dialog-title"></dialog>`
   const nextSide = root.querySelector('#side')
   if (nextSide && prevSideScroll > 0) nextSide.scrollTop = prevSideScroll
   scheduleToastDismiss()
@@ -614,7 +847,7 @@ function openDialog(title, body, key = '') {
     modalReturnAct = modalReturn?.getAttribute?.('data-act') || ''
   }
   modalKey = key
-  dialog.innerHTML = `<div class="mb-5 flex items-start justify-between gap-3 border-b border-line pb-4"><h2 id="dialog-title" class="subheading pt-1" tabindex="-1">${clean(title)}</h2><button type="button" class="btn btn-outline !min-h-9 !px-2.5" data-act="close" aria-label="Close dialog">${icon('close', 16)}</button></div>${body}`
+  dialog.innerHTML = `<div class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 md:px-7"><h2 id="dialog-title" class="subheading" tabindex="-1">${clean(title)}</h2><button type="button" class="btn btn-outline !min-h-9 !px-2.5" data-act="close" aria-label="Close dialog">${icon('close', 16)}</button></div><div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 md:px-7 md:py-6">${body}</div>`
   if (!dialog.open) dialog.showModal()
   dialog.querySelector('h2').focus()
   dialog.onclose = () => {
@@ -633,7 +866,9 @@ function closeDialog() {
 function edit(key, id) {
   const [noun, fields] = schemas[key], r = get(storeKey(key), id)
   upload = null
-  openDialog(`${id ? 'Edit' : 'Add'} ${noun.toLowerCase()}`, `<form data-form="edit" data-key="${key}" data-id="${id || ''}" class="grid gap-3.5">${fields.map(f => { const [n, t] = f.split(':'); return field(n, t, r?.[n], !(t === 'url' || t === 'levels' || t === 'divisions' || (t === 'image' && r))) }).join('')}${key === 'media' ? `<div id="upload-preview">${r?.Image ? photo(r.Image, r.Title, 'aspect-video') : ''}</div>` : ''}${key === 'quizzes' ? text('One question per line: Prompt | Choice A | Choice B | Choice C | Correct choice number (1–3).', 'text-xs') : ''}<p data-form-error role="alert" class="text-sm font-medium text-red-800"></p><button class="btn">Save ${clean(noun.toLowerCase())}</button></form>`)
+  const defaults = !r && (key === 'events' || key === 'songs') ? { Week: String(state.adminWeek) } : {}
+  const src = r || defaults
+  openDialog(`${id ? 'Edit' : 'Add'} ${noun.toLowerCase()}`, `<form data-form="edit" data-key="${key}" data-id="${id || ''}" class="grid gap-3.5">${fields.map(f => { const ci = f.indexOf(':'); const n = ci === -1 ? f : f.slice(0, ci); const t = ci === -1 ? 'text' : f.slice(ci + 1); const optional = t === 'url' || t === 'levels' || t === 'divisions' || t === 'crew' || t === 'songlist' || (key === 'crew' && t === 'ref:positions') || (t === 'image' && r); return field(n, t, src[n], !optional) }).join('')}${key === 'media' ? `<div id="upload-preview">${r?.Image ? photo(r.Image, r.Title, 'aspect-video') : ''}</div>` : ''}${key === 'quizzes' ? text('One question per line: Prompt | Choice A | Choice B | Choice C | Correct choice number (1–3).', 'text-xs') : ''}<p data-form-error role="alert" class="text-sm font-medium text-red-800"></p><button class="btn">Save ${clean(noun.toLowerCase())}</button></form>`)
 }
 
 const quizQuestions = q => list(q?.Questions).map(line => line.split('|').map(x => x.trim())).filter(t => t.length === 5 && /^[1-3]$/.test(t[4]))
@@ -866,6 +1101,36 @@ root.addEventListener('click', e => {
   }
   if (a === 'page') { state.page = Number(k); render(); root.querySelector('[data-input="search"]')?.focus(); return }
   if (a === 'edit') { if (!isAuthorizedForAdmin(member())) return; edit(k, id); return }
+  if (a === 'add-crew') {
+    const listEl = b.closest('fieldset')?.querySelector('[data-crew-list]')
+    if (!listEl) return
+    listEl.insertAdjacentHTML('beforeend', crewRowHtml())
+    listEl.lastElementChild?.querySelector('select, input')?.focus()
+    return
+  }
+  if (a === 'remove-crew') {
+    const row = b.closest('.crew-row')
+    const listEl = row?.parentElement
+    if (!row || !listEl) return
+    if (listEl.querySelectorAll('.crew-row').length > 1) row.remove()
+    else row.querySelectorAll('select, input').forEach(inp => { inp.value = '' })
+    return
+  }
+  if (a === 'add-song') {
+    const listEl = b.closest('fieldset')?.querySelector('[data-song-list]')
+    if (!listEl) return
+    listEl.insertAdjacentHTML('beforeend', songRowHtml())
+    listEl.lastElementChild?.querySelector('[data-combo-input]')?.focus()
+    return
+  }
+  if (a === 'remove-song') {
+    const row = b.closest('.song-row')
+    const listEl = row?.parentElement
+    if (!row || !listEl) return
+    if (listEl.querySelectorAll('.song-row').length > 1) row.remove()
+    else row.querySelectorAll('input').forEach(inp => { inp.value = '' })
+    return
+  }
   const r = get(storeKey(k), id)
   if (a === 'activate' && r) {
     if (!isAuthorizedForAdmin(member())) return
@@ -915,8 +1180,17 @@ root.addEventListener('click', e => {
   if (a === 'confirm-delete' || a === 'confirm-deactivate') {
     if (!isAuthorizedForAdmin(member())) return
     if (id === state.user) { openDialog('Cannot change this account', text('Sign in as another administrator before removing or deactivating the current account.', 'text-sm')); return }
-    if (a === 'confirm-delete') db[storeKey(k)] = read(storeKey(k)).filter(x => x.id !== id)
-    else if (r) r.Status = 'Deactivated'
+    if (a === 'confirm-delete') {
+      db[storeKey(k)] = read(storeKey(k)).filter(x => x.id !== id)
+      if (isFirebaseConfigured() && ADMIN_COLLECTION_MAP[k]) {
+        deleteAdminDocumentFirestore({ actorProfile: member(), collectionName: ADMIN_COLLECTION_MAP[k], docId: id }).catch(() => {})
+      }
+    } else if (r) {
+      r.Status = 'Deactivated'
+      if (isFirebaseConfigured() && ADMIN_COLLECTION_MAP[k]) {
+        saveAdminDocumentFirestore({ actorProfile: member(), collectionName: ADMIN_COLLECTION_MAP[k], docId: id, data: { status: 'inactive', Status: 'Deactivated' } }).catch(() => {})
+      }
+    }
     state.message = a === 'confirm-delete' ? 'Record deleted.' : 'Account deactivated.'
     render()
     restoreFocusAfterRender()
@@ -983,16 +1257,45 @@ root.addEventListener('submit', async e => {
       const check = validateUserAdminUpdate({ actorProfile: member(), targetUser: original, updates: values })
       if (!check.ok) return error(check.message)
     }
+    if (key === 'events') {
+      values.Time = formatWibTime(values.Time)
+      const names = f.getAll('crewNama').map(x => String(x).trim())
+      const roles = f.getAll('crewPosisi').map(x => String(x).trim())
+      values.Crew = names
+        .map((n, i) => ({ nama: n, posisi: roles[i] || '' }))
+        .filter(r => r.nama || r.posisi)
+        .map(r => `${r.nama} | ${r.posisi}`)
+        .join('\n')
+      delete values.crewNama
+      delete values.crewPosisi
+    }
+    if (key === 'songs') {
+      values.Songs = f.getAll('songItem').map(x => String(x).trim()).filter(Boolean).join('\n')
+      delete values.songItem
+    }
     if (key === 'media') {
       if (!upload && !original) return error('Choose a supported image up to 5 MB and wait for the preview.')
       values.Image = upload?.src || original.Image; values.Size = upload?.size || original.Size
     }
-    const normalized = ['sermons', 'procedures', 'content', 'materials', 'quizzes', 'songs', 'guides'].includes(key)
+    const normalized = ['sermons', 'procedures', 'content', 'materials', 'quizzes', 'songs', 'guides', 'events'].includes(key)
       ? normalizeContentPublication(values, key)
       : values
-    if (original) Object.assign(original, normalized)
-    else db[storeKey(key)].push({ ...normalized, id: crypto.randomUUID(), ...(key === 'sessions' ? { qrToken: generateQrToken() } : {}) })
-    state.message = 'Changes saved for this session.'
+    let savedId = original?.id
+    if (original) {
+      Object.assign(original, normalized)
+    } else {
+      savedId = crypto.randomUUID()
+      db[storeKey(key)].push({ ...normalized, id: savedId, ...(key === 'sessions' ? { qrToken: generateQrToken() } : {}) })
+    }
+    if (isFirebaseConfigured() && ADMIN_COLLECTION_MAP[key] && savedId) {
+      saveAdminDocumentFirestore({
+        actorProfile: member(),
+        collectionName: ADMIN_COLLECTION_MAP[key],
+        docId: savedId,
+        data: normalized,
+      }).catch(() => {})
+    }
+    state.message = isFirebaseConfigured() ? 'Changes saved.' : 'Changes saved for this session.'
     render()
     restoreFocusAfterRender()
   } else if (type === 'quiz') {
@@ -1005,8 +1308,28 @@ root.addEventListener('submit', async e => {
 
 root.addEventListener('change', e => {
   const el = e.target
+  if (el.hasAttribute('data-crew-nama')) {
+    const posVal = el.closest('.crew-row')?.querySelector('[data-crew-posisi]')
+    if (posVal && !posVal.value) {
+      const person = read('crew').find(c => c.Name === el.value)
+      if (person?.['Default Position']) {
+        posVal.value = person['Default Position']
+        const posInput = posVal.closest('[data-combo]')?.querySelector('[data-combo-input]')
+        if (posInput) posInput.value = person['Default Position']
+      }
+    }
+    return
+  }
   if (el.dataset.check) { el.checked ? state.checks.add(el.dataset.check) : state.checks.delete(el.dataset.check); render(); root.querySelector(`[data-check="${el.dataset.check}"]`)?.focus() }
-  if (el.dataset.input && el.dataset.input !== 'search') { state[el.dataset.input] = (el.dataset.input === 'annual' || el.dataset.input === 'scheduleWeek') ? Number(el.value) : el.value; state.page = 1; render(); root.querySelector(`[data-input="${el.dataset.input}"]`)?.focus() }
+  if (el.dataset.input && el.dataset.input !== 'search') {
+    const inputKey = el.dataset.input
+    state[inputKey] = (inputKey === 'annual' || inputKey === 'scheduleWeek' || inputKey === 'adminWeek') ? Number(el.value) : el.value
+    state.page = 1
+    render()
+    const nextEl = root.querySelector(`[data-input="${inputKey}"]`)
+    const focusTarget = nextEl?.closest('[data-combo]')?.querySelector('[data-combo-input]') || nextEl
+    focusTarget?.focus()
+  }
   if (el.hasAttribute('data-upload')) {
     const file = el.files[0]; upload = null
     const msg = el.form.querySelector('[data-form-error]')
@@ -1019,7 +1342,177 @@ root.addEventListener('change', e => {
   }
 })
 
+// ---------------------------------------------------------------------------
+// Global Searchable Dropdown (Combobox) Interactions
+// ---------------------------------------------------------------------------
+function closeAllCombos(except = null) {
+  root.querySelectorAll('[data-combo]').forEach(combo => {
+    if (combo === except) return
+    const menu = combo.querySelector('[data-combo-menu]')
+    const input = combo.querySelector('[data-combo-input]')
+    if (menu && !menu.classList.contains('hidden')) {
+      menu.classList.add('hidden')
+      input?.setAttribute('aria-expanded', 'false')
+    }
+  })
+}
+
+function positionComboMenu(combo) {
+  const input = combo.querySelector('[data-combo-input]')
+  const menu = combo.querySelector('[data-combo-menu]')
+  if (!input || !menu) return
+  const rect = input.getBoundingClientRect()
+  const spaceBelow = window.innerHeight - rect.bottom - 10
+  const spaceAbove = rect.top - 10
+  menu.style.left = `${Math.max(8, rect.left)}px`
+  menu.style.width = `${Math.max(rect.width, 160)}px`
+  if (spaceBelow >= 170 || spaceBelow >= spaceAbove) {
+    menu.style.top = `${rect.bottom + 2}px`
+    menu.style.bottom = 'auto'
+    menu.style.maxHeight = `${Math.max(120, Math.min(240, spaceBelow))}px`
+  } else {
+    menu.style.top = 'auto'
+    menu.style.bottom = `${window.innerHeight - rect.top + 2}px`
+    menu.style.maxHeight = `${Math.max(120, Math.min(240, spaceAbove))}px`
+  }
+}
+
+function filterCombo(combo, query) {
+  const q = String(query || '').trim().toLowerCase()
+  const opts = [...combo.querySelectorAll('[data-combo-opt]')]
+  let visible = 0
+  opts.forEach(opt => {
+    const match = !q || opt.dataset.label.toLowerCase().includes(q)
+    opt.hidden = !match
+    opt.classList.remove('is-active')
+    if (match) visible++
+  })
+  const emptyEl = combo.querySelector('[data-combo-empty]')
+  if (emptyEl) emptyEl.classList.toggle('hidden', visible > 0)
+  const firstVisible = opts.find(o => !o.hidden)
+  if (firstVisible) firstVisible.classList.add('is-active')
+}
+
+function openCombo(combo) {
+  closeAllCombos(combo)
+  const input = combo.querySelector('[data-combo-input]')
+  const menu = combo.querySelector('[data-combo-menu]')
+  if (!input || !menu) return
+  filterCombo(combo, '')
+  menu.classList.remove('hidden')
+  input.setAttribute('aria-expanded', 'true')
+  positionComboMenu(combo)
+}
+
+function selectComboOption(combo, opt) {
+  const hidden = combo.querySelector('[data-combo-value]')
+  const input = combo.querySelector('[data-combo-input]')
+  const menu = combo.querySelector('[data-combo-menu]')
+  if (!hidden || !input || !opt) return
+  const prev = hidden.value
+  hidden.value = opt.dataset.value
+  input.value = opt.dataset.label
+  combo.querySelectorAll('[data-combo-opt]').forEach(o => o.setAttribute('aria-selected', o === opt ? 'true' : 'false'))
+  menu?.classList.add('hidden')
+  input.setAttribute('aria-expanded', 'false')
+  if (hidden.value !== prev) {
+    hidden.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+}
+
+root.addEventListener('focusin', e => {
+  const input = e.target.closest('[data-combo-input]')
+  if (!input) return
+  const combo = input.closest('[data-combo]')
+  openCombo(combo)
+  input.select()
+})
+
+root.addEventListener('click', e => {
+  const input = e.target.closest('[data-combo-input]')
+  if (!input) return
+  const combo = input.closest('[data-combo]')
+  const menu = combo.querySelector('[data-combo-menu]')
+  if (menu?.classList.contains('hidden')) openCombo(combo)
+})
+
+root.addEventListener('mousedown', e => {
+  const opt = e.target.closest('[data-combo-opt]')
+  if (!opt) return
+  e.preventDefault()
+  selectComboOption(opt.closest('[data-combo]'), opt)
+})
+
+root.addEventListener('focusout', e => {
+  const combo = e.target.closest('[data-combo]')
+  if (!combo) return
+  setTimeout(() => {
+    if (combo.contains(document.activeElement)) return
+    const hidden = combo.querySelector('[data-combo-value]')
+    const input = combo.querySelector('[data-combo-input]')
+    const menu = combo.querySelector('[data-combo-menu]')
+    if (!hidden || !input) return
+    menu?.classList.add('hidden')
+    input.setAttribute('aria-expanded', 'false')
+    if (!input.value.trim()) {
+      hidden.value = ''
+      return
+    }
+    const matched = [...combo.querySelectorAll('[data-combo-opt]')].find(o => o.dataset.value === hidden.value)
+    input.value = matched ? matched.dataset.label : ''
+    if (!matched) hidden.value = ''
+  }, 0)
+})
+
+root.addEventListener('keydown', e => {
+  const input = e.target.closest('[data-combo-input]')
+  if (!input) return
+  const combo = input.closest('[data-combo]')
+  const menu = combo.querySelector('[data-combo-menu]')
+  if (!menu) return
+  const isOpen = !menu.classList.contains('hidden')
+  if (e.key === 'Escape' && isOpen) {
+    e.preventDefault()
+    e.stopPropagation()
+    menu.classList.add('hidden')
+    input.setAttribute('aria-expanded', 'false')
+    return
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    if (!isOpen) openCombo(combo)
+    const visible = [...combo.querySelectorAll('[data-combo-opt]')].filter(o => !o.hidden)
+    if (!visible.length) return
+    const idx = visible.findIndex(o => o.classList.contains('is-active'))
+    const nextIdx = e.key === 'ArrowDown' ? (idx + 1) % visible.length : (idx <= 0 ? visible.length - 1 : idx - 1)
+    visible.forEach(o => o.classList.remove('is-active'))
+    visible[nextIdx].classList.add('is-active')
+    visible[nextIdx].scrollIntoView({ block: 'nearest' })
+    return
+  }
+  if (e.key === 'Enter' && isOpen) {
+    const activeOpt = combo.querySelector('[data-combo-opt].is-active:not([hidden])') || combo.querySelector('[data-combo-opt]:not([hidden])')
+    if (activeOpt) {
+      e.preventDefault()
+      selectComboOption(combo, activeOpt)
+    }
+  }
+})
+
+window.addEventListener('scroll', e => {
+  if (e.target instanceof Element && e.target.matches('[data-combo-menu]')) return
+  closeAllCombos()
+}, true)
+window.addEventListener('resize', () => closeAllCombos())
+
 root.addEventListener('input', e => {
+  if (e.target.hasAttribute('data-combo-input')) {
+    const combo = e.target.closest('[data-combo]')
+    const menu = combo?.querySelector('[data-combo-menu]')
+    if (menu?.classList.contains('hidden')) openCombo(combo)
+    filterCombo(combo, e.target.value)
+    return
+  }
   if (e.target.dataset.input !== 'search') return
   state.query = e.target.value; state.page = 1
   const pos = e.target.selectionStart

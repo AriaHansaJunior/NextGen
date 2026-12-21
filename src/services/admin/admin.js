@@ -9,7 +9,7 @@
  * Firebase Admin credentials are NEVER stored or used in frontend code.
  */
 
-import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { getFirebaseFirestore } from '../firebase/app.js'
 import { COLLECTIONS, USER_ROLES, USER_STATUS } from '../firebase/firestore.js'
 import { isAuthorizedForAdmin } from '../firebase/internal.js'
@@ -168,6 +168,28 @@ export async function updateUserMembershipFirestore({ actorProfile, targetUser, 
   return check.sanitized
 }
 
+export const ADMIN_COLLECTION_MAP = Object.freeze({
+  users: COLLECTIONS.users,
+  roles: COLLECTIONS.users,
+  crew: COLLECTIONS.crewMembers,
+  positions: COLLECTIONS.positions,
+  divisions: COLLECTIONS.divisions,
+  levels: COLLECTIONS.levels,
+  services: COLLECTIONS.services,
+  'song-library': COLLECTIONS.songLibrary,
+  structure: COLLECTIONS.orgStructure,
+  content: COLLECTIONS.externalRequestsInfo,
+  sermons: COLLECTIONS.sermons,
+  events: COLLECTIONS.schedulesEvents,
+  projects: COLLECTIONS.projects,
+  songs: COLLECTIONS.songLists,
+  guides: COLLECTIONS.serviceGuides,
+  sessions: COLLECTIONS.attendanceSessions,
+  procedures: COLLECTIONS.sops,
+  materials: COLLECTIONS.learningMaterials,
+  quizzes: COLLECTIONS.quizzes,
+})
+
 export async function saveAdminDocumentFirestore({ actorProfile, collectionName, docId, data }) {
   assertSuperAdmin(actorProfile)
   const db = getFirebaseFirestore()
@@ -176,4 +198,13 @@ export async function saveAdminDocumentFirestore({ actorProfile, collectionName,
   const ref = doc(db, collectionName, docId)
   await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true })
   return { id: docId, ...data }
+}
+
+export async function deleteAdminDocumentFirestore({ actorProfile, collectionName, docId }) {
+  assertSuperAdmin(actorProfile)
+  const db = getFirebaseFirestore()
+  if (!db) throw new Error('Firebase is not configured.')
+
+  await deleteDoc(doc(db, collectionName, docId))
+  return { id: docId, deleted: true }
 }
