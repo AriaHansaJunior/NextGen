@@ -11,8 +11,25 @@ export const divisions = [
   { name: 'Directing', role: 'Production Director', pic: 'Production Team Lead', detail: 'Coordinate the team and guide camera, sound and visual cues from rehearsal to wrap.', tasks: ['Review the run of show', 'Lead the pre-service briefing', 'Call transitions and review the recording'], color: '#37694d' },
   { name: 'Audio', role: 'Sound & Livestream', pic: 'Audio Team Lead', detail: 'Deliver clear sound in the room and on the livestream.', tasks: ['Check signal routing', 'Run the soundcheck', 'Monitor the stream output'], color: '#946029' },
 ]
+export const orgDivisions = [
+  {
+    id: 'production',
+    name: 'Production',
+    description: 'Official division description will be updated by the department administrator.',
+  },
+  {
+    id: 'live-production',
+    name: 'Live Production',
+    description: 'Divisi Multimedia yang berperan dalam kegiatan live production.',
+  },
+  {
+    id: 'administration',
+    name: 'Administration',
+    description: 'Official division description will be updated by the department administrator.',
+  },
+]
 export const internal = [
-  ['home','Overview','home'], ['department','About Department','users'], ['guide','Service Guide','book'], ['schedule','Schedule & Projects','calendar'], ['attendance','Attendance','scan'], ['sop','SOP','file'], ['learning','Learning Center','play'], ['leaderboard','Leaderboard','chart'],
+  ['overview','Overview','home'], ['about','About Department','users'], ['service-guide','Service Guide','book'], ['schedule','Schedule & Projects','calendar'], ['attendance','Attendance','scan'], ['sop','SOP','file'], ['learning','Learning Center','play'], ['leaderboard','Leaderboard','chart'],
 ]
 export const admin = [
   ['overview','Dashboard Overview','home','Manage'],
@@ -28,7 +45,7 @@ export const admin = [
   ['events','Schedule & Events','calendar','Operations'],
   ['projects','Project Management','layers','Operations'],
   ['songs','Song Lists','music','Operations'],
-  ['guides','Service Guides','book','Operations'],
+  ['guidelines','Position Guidelines','book','Operations'],
   ['sessions','Attendance Management','scan','Operations'],
   ['procedures','SOP Management','file','Operations'],
   ['content','External Website Content','file','Content & Learning'],
@@ -41,8 +58,8 @@ export const admin = [
 export const schemas = {
   users: ['User', ['Name','Email:email','Status:Active|Pending|Deactivated','Role:Member|Super Admin|Unassigned','Service levels:levels','Divisions:divisions','Created:date']],
   roles: ['Role assignment', ['Name','Role:Member|Super Admin|Unassigned','Service levels:levels','Divisions:divisions','Status:Active|Pending|Deactivated']],
-  crew: ['Crew member', ['Name','Default Position:ref:positions','Division:ref:divisions','Status:Active|Inactive']],
-  positions: ['Position', ['Name','Division:ref:divisions','Status:Active|Inactive']],
+  crew: ['Crew member', ['Name','User ID','Default Position:ref:positions','Division:ref:divisions','Status:Active|Inactive']],
+  positions: ['Position', ['Name','Org Division:Production|Live Production|Administration','Division:ref:divisions','Job Description:textarea','Status:Active|Inactive']],
   services: ['Service location', ['Name','Day:Saturday|Sunday','Song Category:Cornerstone|Teens|Kids','Status:Active|Inactive']],
   'song-library': ['Song', ['Title','Category:Cornerstone|Teens|Kids','Status:Active|Inactive']],
   divisions: ['Division', ['Name','Role','PIC:ref:person','Color','Overview:textarea','Status:Active|Inactive']],
@@ -51,14 +68,15 @@ export const schemas = {
   content: ['Content entry', ['Title','Section:Home|About Us|External SOP','Description:textarea','Status:Published|Draft']],
   sermons: ['Sermon', ['Title','Date:date','Time:time','Service:ref:services','Location','YouTube URL:url','Status:Upcoming|Completed','Thumbnail:0|1|2']],
   events: ['Service Schedule', ['Title','Service:ref:services','Week:1|2|3|4|5','Session','Time:time','Crew:crew','Status:Published|Draft']],
-  projects: ['Project', ['Title','PIC:ref:person','Start Date:date','Due Date:date','Description:textarea','Status:Planned|In Progress|Completed']],
+  projects: ['Project', ['Title','Division:Production|Live Production|Administration','PIC:ref:person','Start Date:date','Due Date:date','Description:textarea','Status:Planned|In Progress|Completed']],
   songs: ['Song list', ['Title:Cornerstone|Teens|Kids','Week:1|2|3|4|5','Songs:songlist','Status:Published|Draft']],
+  guidelines: ['Position guideline', ['Position:ref:positions','Guidelines:textarea','Notes:textarea','Status:Published|Draft']],
   guides: ['Service guide', ['Title:ref:levels','Preparation:textarea','Practice','Arrival','Responsibilities:textarea','Dress code','Technical requirements:textarea','Status:Published|Draft']],
   sessions: ['Attendance session', ['Title','Service:ref:levels','Date:date','Start:time','End:time','On-time threshold:time','Status:Open|Closed']],
   procedures: ['Procedure', ['Title','Category:Operating rules|Equipment|Procedures|Technical','Audience:internal|external','Do:textarea',"Don't:textarea",'Instructions:textarea','Status:Published|Draft']],
   materials: ['Learning module', ['Title','Division:ref:divisions','Difficulty:Beginner|Intermediate|Advanced','Description:textarea','Instructions:textarea','Status:Published|Draft']],
   quizzes: ['Quiz', ['Title','Module:ref:materials','Division:ref:divisions','Test:Pre-test|Post-test','Questions:textarea','Status:Published|Draft']],
-  media: ['Media item', ['Title','Image:image','Status:Published|Draft']],
+  media: ['Media item', ['Title','Description:textarea','Image:image','Status:Published|Draft']],
 }
 
 export const seed = {
@@ -66,6 +84,7 @@ export const seed = {
     { id:'alex', Name:'Alex Morgan', Email:'alex@example.test', Role:'Member', Status:'Active','Service levels':['Kids','Youth'], Divisions:['Camera','Directing'], Created:iso(-120) },
     { id:'jordan', Name:'Jordan Lee', Email:'jordan@example.test', Role:'Member', Status:'Active','Service levels':['Teens'], Divisions:['Camera'], Created:iso(-92) },
     { id:'casey', Name:'Casey Rivera', Email:'casey@example.test', Role:'Member', Status:'Active','Service levels':['Kids','Teens'], Divisions:['Titling','Audio'], Created:iso(-58) },
+    { id:'taylor', Name:'Taylor Reed', Email:'taylor@example.test', Role:'Member', Status:'Active','Service levels':['Youth'], Divisions:['Camera'], Created:iso(-20) },
     { id:'sam', Name:'Sam Ellis', Email:'sam@example.test', Role:'Unassigned', Status:'Pending','Service levels':[], Divisions:[], Created:iso(-3) },
     { id:'riley', Name:'Riley Quinn', Email:'riley@example.test', Role:'Super Admin', Status:'Active','Service levels':[], Divisions:['Directing'], Created:iso(-160) },
   ],
@@ -81,7 +100,7 @@ export const seed = {
   content: [
     {Title:'Behind the service.',Section:'Home',Description:'We’re the church multimedia team behind the camera, the screens, and the livestream. Here to serve, one Sunday at a time.',Status:'Published'},
     {Title:'The team behind the scenes.',Section:'About Us',Description:'We’re a team of volunteers serving our church through sound, imagery and storytelling. Each division brings a different skill to the same purpose.',Status:'Published'},
-    {Title:'Media requests.',Section:'External SOP',Description:'Need something displayed during a service or created for your ministry? Find the right request below.',Status:'Published'},
+    {Title:'Media requests',Section:'External SOP',Description:'Need something displayed during a service or created for your ministry? Find the right request below.',Status:'Published'},
   ],
   sermons: [
     {Title:'Cornerstone Sunday Service',Date:iso(sunday),Time:'09:00',Service:'Cornerstone',Location:'Main Auditorium',Status:'Upcoming',Thumbnail:'0'},
@@ -96,9 +115,9 @@ export const seed = {
     {Title:'Camera Workshop',Date:iso(10),Time:'14:00',Location:'Production Booth',Description:'Hands-on practice with framing, focus, and camera moves.',Status:'Scheduled'},
   ],
   projects: [
-    {Title:'Worship Night Recap',PIC:'Lipping', 'Start Date':iso(-5), 'Due Date':iso(13), Description:'Edit a two-minute highlight reel for the next gathering.',Timeline:`Due ${stamp(dateAt(13))}`,Team:'Camera + Directing',Status:'In Progress'},
-    {Title:'Kids Motion Library',PIC:'Jevon', 'Start Date':iso(0), 'Due Date':iso(21), Description:'Build a reusable set of lyric backgrounds for Kids services.',Timeline:`Due ${stamp(dateAt(21))}`,Team:'Titling',Status:'Planned'},
-    {Title:'Christmas Eve Bumper Video',PIC:'Primus', 'Start Date':iso(-10), 'Due Date':iso(4), Description:'Produce countdown and opening visual bumper for Christmas Eve.',Timeline:`Due ${stamp(dateAt(4))}`,Team:'Directing + Camera',Status:'In Progress'},
+    {Title:'Worship Night Recap',Division:'Production',PIC:'Alex Morgan',picUserId:'alex',assignedUserIds:['alex'], 'Start Date':iso(-5), 'Due Date':iso(13), Description:'Edit a two-minute highlight reel for the next gathering.',Timeline:`Due ${stamp(dateAt(13))}`,Team:'Camera + Directing',Status:'In Progress'},
+    {Title:'Kids Motion Library',Division:'Production',PIC:'Jevon',picUserId:'',assignedUserIds:[], 'Start Date':iso(0), 'Due Date':iso(21), Description:'Build a reusable set of lyric backgrounds for Kids services.',Timeline:`Due ${stamp(dateAt(21))}`,Team:'Titling',Status:'Planned'},
+    {Title:'Christmas Eve Bumper Video',Division:'Production',PIC:'Jordan Lee',picUserId:'jordan',assignedUserIds:['jordan'], 'Start Date':iso(-10), 'Due Date':iso(4), Description:'Produce countdown and opening visual bumper for Christmas Eve.',Timeline:`Due ${stamp(dateAt(4))}`,Team:'Directing + Camera',Status:'In Progress'},
   ],
   songs: [
     {Title:'Cornerstone',Songs:'Build My Life\nGoodness of God\nCornerstone',Status:'Published'},
@@ -115,7 +134,29 @@ export const seed = {
   materials: divisions.map((d,i)=>({Title:['Camera Essentials','Titling & Lyric Cues','Calling a Live Service','Soundcheck Basics'][i],Division:d.name,Difficulty:i===2?'Intermediate':'Beginner',Description:d.detail,Instructions:d.tasks.join('\n'),Status:'Published'})),
 }
 seed.quizzes = seed.materials.flatMap(m => ['Pre-test','Post-test'].map(Test=>({Title:`${m.Title} · ${Test}`,Module:m.Title,Division:m.Division,Test,Status:'Published',Questions:`What should you do before the service starts? | Skip the rehearsal | ${divisions.find(d=>d.name===m.Division).tasks[0]} | Wait until the service begins | 2\nWho should you contact for a change to the run of show? | The production lead | The audience | No one | 1`})))
-seed.media = ['Worship on stage','Youth worship gathering','Production booth'].map((Title,i)=>({Title,Image:`${import.meta.env?.BASE_URL ?? '/'}nextgen/service-${i}.webp`,Status:'Published',Size:'Sample asset'}))
+seed.media = [
+  {
+    Title: 'Worship on stage',
+    Description: 'Live camera framing and lighting coordination during the weekend worship service.',
+    Image: `${import.meta.env?.BASE_URL ?? '/'}nextgen/service-0.webp`,
+    Status: 'Published',
+    Size: 'Sample asset',
+  },
+  {
+    Title: 'Youth worship gathering',
+    Description: 'Full-room production coverage capturing worship, congregation moments, and stage visuals.',
+    Image: `${import.meta.env?.BASE_URL ?? '/'}nextgen/service-1.webp`,
+    Status: 'Published',
+    Size: 'Sample asset',
+  },
+  {
+    Title: 'Production booth',
+    Description: 'Behind-the-scenes coordination across directing, titling, lighting, and audio consoles.',
+    Image: `${import.meta.env?.BASE_URL ?? '/'}nextgen/service-2.webp`,
+    Status: 'Published',
+    Size: 'Sample asset',
+  },
+]
 export const resultsSeed = [
   {user:'jordan',division:'Camera',score:90,year}, {user:'jordan',division:'Titling',score:55,year}, {user:'jordan',division:'Directing',score:40,year},
   {user:'casey',division:'Titling',score:100,year}, {user:'casey',division:'Audio',score:60,year},
@@ -125,6 +166,7 @@ export const resultsSeed = [
 
 const pad2 = n => String(n).padStart(2, '0')
 const formatDmy = d => `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`
+const formatIsoDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 
 export function getMonthWeeks(refDate = today) {
   const y = refDate.getFullYear()
@@ -140,6 +182,8 @@ export function getMonthWeeks(refDate = today) {
         label: `Week ${weeks.length + 1}`,
         saturday: formatDmy(sat),
         sunday: formatDmy(sun),
+        saturdayIso: formatIsoDate(sat),
+        sundayIso: formatIsoDate(sun),
       })
     }
   }
@@ -511,19 +555,51 @@ const inferDivisionFromPosition = pos => {
   return 'Camera'
 }
 
+const toSlug = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+const inferOrgDivisionFromPosition = pos => {
+  const p = String(pos || '').toLowerCase()
+  if (p.includes('photo') || p.includes('video') || p.includes('editor') || p.includes('design')) return 'Production'
+  if (p.includes('admin') || p.includes('coord') || p.includes('schedule')) return 'Administration'
+  return 'Live Production'
+}
+
 const positionMap = new Map()
+;[
+  { id: 'camera-director', Name: 'Camera Director', 'Org Division': 'Live Production', Division: 'Directing', 'Job Description': '', Status: 'Active' },
+  { id: 'cameramen', Name: 'Cameramen', 'Org Division': 'Live Production', Division: 'Camera', 'Job Description': '', Status: 'Active' },
+  { id: 'titling', Name: 'Titling', 'Org Division': 'Live Production', Division: 'Titling', 'Job Description': '', Status: 'Active' },
+  { id: 'lighting', Name: 'Lighting', 'Org Division': 'Live Production', Division: 'Directing', 'Job Description': '', Status: 'Active' },
+  { id: 'photographer', Name: 'Photographer', 'Org Division': 'Production', Division: 'Camera', 'Job Description': '', Status: 'Active' },
+  { id: 'video', Name: 'Video', 'Org Division': 'Production', Division: 'Camera', 'Job Description': '', Status: 'Active' },
+  { id: 'department-administration', Name: 'Department Administration', 'Org Division': 'Administration', Division: 'Directing', 'Job Description': '', Status: 'Active' },
+].forEach(p => positionMap.set(p.Name, p))
+
 const crewMap = new Map()
+;[
+  { Name: 'Alex Morgan', 'User ID': 'alex', userId: 'alex', 'Default Position': 'Camera Director', Division: 'Directing', Status: 'Active' },
+  { Name: 'Jordan Lee', 'User ID': 'jordan', userId: 'jordan', 'Default Position': 'Cameramen', Division: 'Camera', Status: 'Active' },
+  { Name: 'Casey Rivera', 'User ID': 'casey', userId: 'casey', 'Default Position': 'Titling', Division: 'Titling', Status: 'Active' },
+].forEach(c => crewMap.set(c.Name, c))
+
 Object.values(weeklySchedules).forEach(groups => {
   groups.forEach(g => {
     g.sessions.forEach(s => {
       s.crew.forEach(({ nama, posisi }) => {
         const cleanPos = String(posisi || '').trim()
         if (cleanPos && !positionMap.has(cleanPos)) {
-          positionMap.set(cleanPos, { Name: cleanPos, Division: inferDivisionFromPosition(cleanPos), Status: 'Active' })
+          positionMap.set(cleanPos, {
+            id: toSlug(cleanPos),
+            Name: cleanPos,
+            'Org Division': inferOrgDivisionFromPosition(cleanPos),
+            Division: inferDivisionFromPosition(cleanPos),
+            'Job Description': '',
+            Status: 'Active',
+          })
         }
         String(nama || '').split(',').map(x => x.trim()).filter(Boolean).forEach(person => {
           if (!crewMap.has(person)) {
-            crewMap.set(person, { Name: person, 'Default Position': cleanPos, Division: inferDivisionFromPosition(cleanPos), Status: 'Active' })
+            crewMap.set(person, { Name: person, 'User ID': '', userId: '', 'Default Position': cleanPos, Division: inferDivisionFromPosition(cleanPos), Status: 'Active' })
           }
         })
       })
@@ -533,17 +609,71 @@ Object.values(weeklySchedules).forEach(groups => {
 seed.positions = [...positionMap.values()]
 seed.crew = [...crewMap.values()]
 
+seed.guidelines = [
+  {
+    id: 'guide-titling',
+    Position: 'Titling',
+    Guidelines: 'Prepare lyrics for all songs.\nPrepare the presentation for the preacher.\nPrepare motion backgrounds for worship sessions.\nPrepare audio requirements before the service.\nPrepare sermon presentation videos when required.',
+    Notes: 'Verify all lyric slides and scripture references before rehearsal starts.',
+    Status: 'Published',
+  },
+  {
+    id: 'guide-cameramen',
+    Position: 'Cameramen',
+    Guidelines: 'Inspect tripod stability, battery levels, and media cards before service.\nCheck camera framing, exposure, and white balance during soundcheck.\nFollow shot transitions and framing calls from the Camera Director throughout the service.\nPower down and return all camera gear to its labeled case after service.',
+    Notes: 'Arrive at least 45 minutes before doors open.',
+    Status: 'Published',
+  },
+  {
+    id: 'guide-camera-director',
+    Position: 'Camera Director',
+    Guidelines: 'Review the service rundown and song order before pre-service briefing.\nConfirm intercom communication and tally signals with every camera operator.\nCall clean camera cuts and visual transitions in sync with worship and sermon flow.\nCoordinate with Titling and Lighting before moving between service segments.',
+    Notes: 'Lead a brief 5-minute alignment with the live crew before service starts.',
+    Status: 'Published',
+  },
+  {
+    id: 'guide-lighting',
+    Position: 'Lighting',
+    Guidelines: 'Verify all stage lighting presets and console scenes during rehearsal.\nCheck house-to-stage light transitions for worship, sermon, and altar moments.\nCoordinate brightness levels with Camera Director to avoid overexposure on livestream.',
+    Notes: 'Save backup lighting cues before doors open.',
+    Status: 'Published',
+  },
+  {
+    id: 'guide-photographer',
+    Position: 'Photographer',
+    Guidelines: 'Check camera batteries, memory cards, and lens cleanliness prior to service.\nCapture worship, preaching, and congregation moments without obstructing stage sightlines.\nBack up and organize selected photos into the department archive after service.',
+    Notes: 'Use silent shutter mode during prayer and sermon segments.',
+    Status: 'Published',
+  },
+  {
+    id: 'guide-video',
+    Position: 'Video',
+    Guidelines: 'Confirm recording settings, frame rate, and storage capacity before rehearsal.\nCapture clean B-roll and highlight shots aligned with the production brief.\nOffload raw footage and verify file integrity before leaving the venue.',
+    Notes: 'Label folders by service date and event name.',
+    Status: 'Published',
+  },
+]
+
 seed.events = Object.entries(weeklySchedules).flatMap(([week, groups]) =>
   groups.flatMap(g =>
-    g.sessions.map(s => ({
-      Title: `${g.service} · Week ${week} (${s.label})`,
-      Service: g.service,
-      Week: String(week),
-      Session: s.label,
-      Time: s.time,
-      Crew: s.crew.map(c => `${c.nama} | ${c.posisi}`).join('\n'),
-      Status: 'Published',
-    })),
+    g.sessions.map((s, sIdx) => {
+      const extraCrew = []
+      if (g.service === 'Cornerstone' && sIdx === 0) extraCrew.push({ nama: 'Alex Morgan', posisi: 'Camera Director', userId: 'alex' })
+      if (g.service === 'Teens' && sIdx === 0) extraCrew.push({ nama: 'Jordan Lee', posisi: 'Cameramen', userId: 'jordan' })
+      if (g.service === 'Kids - Nginden' && sIdx === 0) extraCrew.push({ nama: 'Casey Rivera', posisi: 'Titling', userId: 'casey' })
+      const allCrew = [...s.crew, ...extraCrew]
+      return {
+        Title: `${g.service} · Week ${week} (${s.label})`,
+        Service: g.service,
+        Week: String(week),
+        Session: s.label,
+        Time: s.time,
+        Crew: allCrew.map(c => `${c.nama} | ${c.posisi}`).join('\n'),
+        assignments: allCrew.map(c => ({ nama: c.nama, posisi: c.posisi, userId: c.userId || '' })),
+        assignedUserIds: extraCrew.map(c => c.userId),
+        Status: 'Published',
+      }
+    }),
   ),
 )
 

@@ -26,6 +26,7 @@ export const COLLECTIONS = Object.freeze({
   sops: 'sops',
   internalHomeContent: 'internal_home_content',
   serviceGuides: 'service_guides',
+  positionGuidelines: 'position_guidelines',
   songLists: 'song_lists',
   schedulesEvents: 'schedules_events',
   projects: 'projects',

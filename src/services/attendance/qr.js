@@ -61,7 +61,7 @@ export async function startQrScanner(elementId, onDecode, onError) {
   try {
     await scanner.start(
       { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 220, height: 220 } },
+      { fps: 10, aspectRatio: 4 / 3 },
       async decodedText => {
         await stopQrScanner()
         onDecode(decodedText)
@@ -70,6 +70,17 @@ export async function startQrScanner(elementId, onDecode, onError) {
         // Ignore per-frame decode misses while scanning
       },
     )
+
+    // Mirror preview for front camera / laptop webcam; keep rear camera un-mirrored
+    const container = document.getElementById(elementId)
+    const video = container?.querySelector('video')
+    const track = video?.srcObject?.getVideoTracks?.()?.[0]
+    if (video && track) {
+      const settings = track.getSettings?.() || {}
+      const label = String(track.label || '').toLowerCase()
+      const isRearCamera = settings.facingMode === 'environment' || /\b(back|rear|environment)\b/.test(label)
+      video.style.transform = isRearCamera ? '' : 'scaleX(-1)'
+    }
   } catch (err) {
     activeScanner = null
     const friendly = new Error(mapCameraError(err))

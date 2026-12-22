@@ -60,14 +60,14 @@ export function resolveRouteAccess(path, profile) {
   if (area === 'admin') {
     if (!profile || isInactive) return { allowed: false, redirect: '/login', reason: 'unauthenticated-or-inactive' }
     if (!isAuthorizedForInternal(profile)) return { allowed: false, redirect: '/pending', reason: 'unassigned' }
-    if (!isAuthorizedForAdmin(profile)) return { allowed: false, redirect: '/member/home', reason: 'member-cannot-access-admin' }
+    if (!isAuthorizedForAdmin(profile)) return { allowed: false, redirect: '/member/overview', reason: 'member-cannot-access-admin' }
     return { allowed: true, redirect: null, reason: 'ok' }
   }
 
   if (cleanPath === '/login' || cleanPath === '/signup') {
     if (profile && !isInactive) {
       if (isAuthorizedForAdmin(profile)) return { allowed: false, redirect: '/admin/overview', reason: 'already-logged-in-admin' }
-      if (isAuthorizedForInternal(profile)) return { allowed: false, redirect: '/member/home', reason: 'already-logged-in-member' }
+      if (isAuthorizedForInternal(profile)) return { allowed: false, redirect: '/member/overview', reason: 'already-logged-in-member' }
       return { allowed: false, redirect: '/pending', reason: 'already-logged-in-pending' }
     }
   }

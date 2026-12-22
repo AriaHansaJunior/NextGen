@@ -1,5 +1,5 @@
 import './index.css'
-import { dateAt, stamp, iso, year, levels, divisions, internal, admin, schemas, seed, resultsSeed, paths, getMonthWeeks } from './nextgen-data'
+import { dateAt, stamp, iso, year, levels, divisions, orgDivisions, internal, admin, schemas, seed, resultsSeed, paths, getMonthWeeks } from './nextgen-data'
 import { buildWhatsappUrl, fetchExternalPublicData } from './services/firebase/external.js'
 import {
   createInitialUserProfile,
@@ -12,6 +12,14 @@ import {
   registerWithEmail,
 } from './services/firebase/index.js'
 import { fetchInternalData, isAuthorizedForAdmin, isAuthorizedForInternal, resolveRouteAccess } from './services/firebase/internal.js'
+import {
+  getAllProjects,
+  getAllWeeklySchedules,
+  getAllWeeklySongs,
+  getGuidelinesForUser,
+  getPersonalActiveProjects,
+  getPersonalUpcomingSchedules,
+} from './services/member/personalization.js'
 import {
   buildLocalSessionTimestamps,
   encodeQrPayload,
@@ -40,8 +48,8 @@ const asset = name => `${import.meta.env.BASE_URL}nextgen/${name}.webp`
 const clean = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const url = value => /^https:\/\//i.test(value || '') ? clean(value) : ''
 const icon = (name, size = 18) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="${paths[name] || paths.arrow}"/></svg>`
-const logoMarkup = (dark = false) => `<svg width="28" height="28" viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M2 26V4h5l12 15V4h5v22h-5L7 11v15H2Z" fill="currentColor"/><path d="M26 4h3v6h-3z" fill="currentColor"/></svg><span class="text-[23px] font-extrabold leading-none tracking-[-.045em]">NEXTGEN<span class="${dark ? 'text-neutral-400' : 'text-neutral-500'}">.</span></span>`
-const brand = (dark = false, href = '#/') => `<a href="${href}" class="inline-flex min-h-11 w-fit items-center gap-2.5" aria-label="NEXTGEN home">${logoMarkup(dark)}</a>`
+const logoMarkup = (dark = false) => `<svg class="size-6 shrink-0 sm:size-7" viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M2 26V4h5l12 15V4h5v22h-5L7 11v15H2Z" fill="currentColor"/><path d="M26 4h3v6h-3z" fill="currentColor"/></svg><span class="text-[18px] font-extrabold leading-none tracking-[-.045em] sm:text-[23px]">NEXTGEN<span class="${dark ? 'text-neutral-400' : 'text-neutral-500'}">.</span></span>`
+const brand = (dark = false, href = '#/') => `<a href="${href}" class="inline-flex min-h-11 w-fit shrink-0 items-center gap-1.5 sm:gap-2.5" aria-label="NEXTGEN home">${logoMarkup(dark)}</a>`
 const text = (s, cls = '', dark = false) => `<p class="leading-relaxed ${dark ? 'text-subtle-dark' : 'text-subtle'} ${cls}">${clean(s)}</p>`
 const tag = s => `<span class="badge">${clean(s)}</span>`
 const act = (label, action, variant = '', glyph = '') => `<button type="button" class="btn ${variant}" data-act="${clean(action)}">${clean(label)}${glyph ? icon(glyph, 16) : ''}</button>`
@@ -51,7 +59,7 @@ const photo = (src, alt, cls = '', eager = false) => `<div class="photo ${cls}">
 const thumbs = ['Worship band on stage', 'Congregation gathered for worship', 'Volunteer operating a sound console']
 const thumbnail = (i, cls = 'aspect-[2.12]') => photo(asset(`service-${Number(i) || 0}`), thumbs[Number(i) || 0], cls)
 const sectionHead = (label, title, extra = '') => `<div class="mb-7 flex flex-wrap items-end justify-between gap-4 md:mb-9"><div><div class="eyebrow mb-2.5 text-subtle">${clean(label)}</div><h2 class="heading">${clean(title)}</h2></div>${extra}</div>`
-const titleBlock = (label, title, description) => `<div class="mb-7"><div class="eyebrow mb-2.5 text-subtle">${clean(label)}</div><h1 class="heading" tabindex="-1" id="page-heading">${clean(title)}</h1>${description ? text(description, 'mt-3') : ''}</div>`
+const titleBlock = (label, title, description) => `<div class="mb-5"><div class="eyebrow mb-2 text-subtle">${clean(label)}</div><h1 class="heading outline-none focus:outline-none focus-visible:outline-none" tabindex="-1" id="page-heading">${clean(title)}</h1>${description ? text(description, 'mt-2.5') : ''}</div>`
 const empty = (label, detail = '') => `<div class="panel col-span-full text-center"><p class="font-bold">${clean(label)}</p>${detail ? text(detail, 'mt-1') : ''}</div>`
 const grid = (html, cols = 'md:grid-cols-2 xl:grid-cols-3') => `<div class="grid gap-4 md:gap-5 ${cols}">${html}</div>`
 const panel = html => `<section class="panel min-w-0">${html}</section>`
@@ -66,12 +74,12 @@ const results = structuredClone(resultsSeed)
 const read = key => db[key] || []
 const published = key => read(key).filter(r => r.Status === 'Published')
 const get = (key, id) => read(key).find(r => r.id === id)
-const nameOf = row => row?.Title || row?.Name || 'Untitled'
+const nameOf = row => row?.Title || row?.Name || row?.Position || 'Untitled'
 const member = () => state.firebaseProfile || get('users', state.user)
 const initials = value => value?.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() || 'NG'
 const avatar = value => `<span class="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-paper font-mono text-xs font-medium text-ink" aria-hidden="true">${clean(initials(value))}</span>`
 const LOCAL_SESSION_KEY = 'nextgen_local_session'
-const state = { user: null, firebaseProfile: null, menu: false, sidebarOpen: true, profileMenu: false, notifMenu: false, guide: 'Kids', category: 'All', scheduleWeek: 1, adminWeek: 1, learning: 'All', annual: year, checks: new Set(), records: [], query: '', filter: 'All', sort: 'asc', page: 1, drill: null, quiz: null, message: '' }
+const state = { user: null, firebaseProfile: null, menu: false, sidebarOpen: true, profileMenu: false, notifMenu: false, guidePos: 'assigned', category: 'All', scheduleWeek: 1, adminWeek: 1, docSlide: 0, learning: 'All', annual: year, records: [], query: '', filter: 'All', sort: 'asc', page: 1, drill: null, quiz: null, message: '' }
 if (!isFirebaseConfigured()) {
   try {
     const savedId = sessionStorage.getItem(LOCAL_SESSION_KEY)
@@ -139,14 +147,16 @@ function restoreFocusAfterRender() {
 
 function publicNav(path) {
   const navLink = (label, href, is) => `<a href="${href}" class="inline-flex min-h-11 items-center border-b-2 px-0.5 text-sm font-bold transition-colors ${is ? 'border-ink text-ink' : 'border-transparent text-subtle hover:text-ink'}" ${is ? 'aria-current="page"' : ''}>${label}</a>`
-  const workspaceHref = member()?.Role === 'Super Admin' ? '#/admin/overview' : member() ? '#/member/home' : '#/login'
-  const workspaceLabel = member() ? 'My Workspace' : 'Member Login'
+  const workspaceHref = member()?.Role === 'Super Admin' ? '#/admin/overview' : member() ? '#/member/overview' : '#/login'
+  const workspaceLabel = member() ? 'My Workspace' : 'Login'
+  const isHome = path === '/' || path === '/public/home'
+  const isAbout = path === '/about' || path === '/public/about' || path.startsWith('/public/about/')
   return `<header class="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur-xs">
     <div class="wrap grid h-[72px] grid-cols-[1fr_auto] items-center md:grid-cols-[1fr_auto_1fr]">
-      ${brand()}
+      ${brand(false, '#/public/home')}
       <nav aria-label="Public navigation" class="hidden h-full items-center gap-9 md:flex">
-        ${navLink('Home', '#/', path === '/')}
-        ${navLink('About Us', '#/about', path === '/about')}
+        ${navLink('Home', '#/public/home', isHome)}
+        ${navLink('About Us', '#/public/about', isAbout)}
       </nav>
       <div class="justify-self-end">
         ${link(workspaceLabel, workspaceHref, 'hidden md:inline-flex')}
@@ -154,28 +164,20 @@ function publicNav(path) {
       </div>
     </div>
     ${state.menu ? `<nav id="public-menu" aria-label="Mobile public navigation" class="wrap flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line bg-surface py-2.5 md:hidden">
-      ${navLink('Home', '#/', path === '/')}
-      ${navLink('About Us', '#/about', path === '/about')}
+      ${navLink('Home', '#/public/home', isHome)}
+      ${navLink('About Us', '#/public/about', isAbout)}
       ${navLink(workspaceLabel, workspaceHref, path === '/login')}
     </nav>` : ''}
   </header>`
 }
 
 function footer() {
-  return `<footer class="bg-ink text-white">
-    <div class="wrap py-12">
-      <div class="flex flex-wrap items-start justify-between gap-6 border-b border-white/20 pb-8">
-        <div>
-          ${brand(true)}
-          <p class="mt-3 max-w-xs leading-relaxed text-subtle-dark">Church multimedia. Serving together, behind the scenes.</p>
-        </div>
-        <nav class="flex flex-wrap gap-6 text-sm font-semibold" aria-label="Footer">
-          <a class="inline-flex min-h-11 items-center text-neutral-200 transition-colors hover:text-white" href="#/">Home</a>
-          <a class="inline-flex min-h-11 items-center text-neutral-200 transition-colors hover:text-white" href="#/about">About Us</a>
-          <button type="button" class="min-h-11 text-neutral-200 underline-offset-4 transition-colors hover:text-white hover:underline" data-act="jump:requests">Media Requests</button>
-        </nav>
+  return `<footer class="mt-auto bg-ink text-white">
+    <div class="wrap py-7">
+      <div class="border-b border-white/20 pb-4">
+        ${brand(true, '#/public/home')}
       </div>
-      <div class="flex flex-wrap justify-between gap-2 pt-6 font-mono text-xs text-subtle-dark">
+      <div class="flex flex-wrap justify-between gap-2 pt-4 font-mono text-xs text-subtle-dark">
         <span>© ${year} NEXTGEN Multimedia.</span>
         <span>CHURCH MULTIMEDIA DEPARTMENT</span>
       </div>
@@ -215,10 +217,6 @@ function publicHome() {
         <div class="eyebrow mb-5 text-subtle-dark">NEXTGEN / CHURCH MULTIMEDIA</div>
         <h1 id="page-heading" tabindex="-1" class="display max-w-[740px]">${home?.Title === 'Behind the service.' || !home ? 'Behind the<br>service.' : clean(home.Title)}</h1>
         <p class="mt-5 max-w-[440px] text-base leading-relaxed text-neutral-200 md:text-[17px]">${clean(home?.Description)}</p>
-        <div class="mt-8 flex flex-wrap gap-3">
-          ${act('Explore Next Service', 'jump:upcoming', 'btn-white')}
-          ${link('About Us', '#/about', 'btn-charcoal')}
-        </div>
       </div>
     </section>
     ${section('upcoming', sectionHead('WHAT’S NEXT', 'Upcoming Sermon', `<span class="badge">Next 7 Days</span>`) + publicCards(true), 'py-14 lg:py-20')}
@@ -227,22 +225,102 @@ function publicHome() {
       ['Penayangan', 'Request to display your materials during a service.', 'Poster · Video · Other media'],
       ['Pembuatan', 'Request help creating materials for your ministry.', 'Poster · Logo · Video · Other media'],
     ].map(([title, desc, items]) => panel(`${sub(title)}${text(desc)}<p class="mt-3 font-mono text-xs uppercase tracking-wide text-subtle">${items}</p><div class="mt-5">${external('Hubungi Lebih Lanjut', whatsapp(title), 'btn-whatsapp')}</div>`)).join(''), 'md:grid-cols-2'), 'py-14 lg:py-20')}
-    ${section('serve', sectionHead('JOIN THE TEAM', 'Serve with us.') + text('New volunteers are welcome. Learn about our divisions and reach out to join orientation and your first rehearsal.', 'mb-6') + external('Hubungi Lebih Lanjut', whatsapp('joining the team'), 'btn-whatsapp'), 'border-t border-line bg-paper py-14 lg:py-20')}
   </main>`
 }
 
+const activePositionsForOrgDivision = orgDivName =>
+  read('positions').filter(p => p.Status !== 'Inactive' && (p['Org Division'] || 'Live Production') === orgDivName)
+
 function about() {
   const content = published('content').find(r => r.Section === 'About Us')
-  const divisionList = externalState.divisions || divisions
   return `<main id="main">
     ${section('about', `<div class="grid items-center gap-8 md:grid-cols-2">${titleBlock('About NEXTGEN', content?.Title || 'The team behind the scenes.', content?.Description || '')}<div class="aspect-[1.65] border border-line">${photo(asset('hero'), 'Production camera documenting a worship service')}</div></div>`, 'border-b border-line bg-paper py-14 lg:py-20')}
-    ${section('vision-mission', sectionHead('WHO WE ARE', 'Vision & Mission') + grid([
-      ['Vision', 'Help our church engage with worship and teaching through thoughtful multimedia.'],
-      ['Mission', 'Support every service with reliable production, clear communication, and careful preparation.'],
-    ].map(([title, body]) => panel(`${sub(title)}${text(body)}`)).join(''), 'md:grid-cols-2'), 'border-b border-line py-14 lg:py-20')}
-    ${section('divisions', sectionHead('HOW WE SERVE', 'Division Overview') + grid(divisionList.map((d, i) => `<section class="card-media"><div class="card-media-thumb mb-5">${thumbnail(i % 3)}</div><div class="badge mb-3.5" style="border-left:3px solid ${d.color}">${clean(d.name)}</div>${sub(d.role)}${text(d.detail)}<ul class="mt-4 list-disc space-y-1.5 pl-5 text-sm text-ink">${d.tasks.map(t => `<li>${clean(t)}</li>`).join('')}</ul><div class="mt-5 border-t border-line pt-4 text-sm"><span class="text-subtle">PIC:</span> <strong>${clean(d.pic)}</strong></div></section>`).join(''), 'md:grid-cols-2'), 'py-14 lg:py-20')}
+    ${section('divisions', sectionHead('HOW WE SERVE', 'Division Overview') + text('Select a division to view its overview and roles.', 'mb-7') + grid(orgDivisions.map(d => {
+      const posList = activePositionsForOrgDivision(d.name)
+      return `<article class="panel flex flex-col justify-between transition-colors hover:border-ink">
+        <div>
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <span class="badge">${posList.length} ${posList.length === 1 ? 'role' : 'roles'}</span>
+          </div>
+          <h3 class="subheading mb-2.5">${clean(d.name)}</h3>
+          ${text(d.description, 'text-sm')}
+        </div>
+        <div class="mt-6 border-t border-line pt-4">
+          ${link('View division', `#/public/about/divisions/${encodeURIComponent(d.id)}`, 'btn-navy')}
+        </div>
+      </article>`
+    }).join(''), 'md:grid-cols-3'), 'py-14 lg:py-20')}
     ${section('join', sectionHead('JOIN THE TEAM', 'Serve with us.') + text('New volunteers are welcome. Tell us which division and service level you’re interested in, and a team lead can guide you through orientation and a first rehearsal.', 'mb-6') + external('Hubungi Lebih Lanjut', whatsapp(), 'btn-whatsapp'), 'border-t border-line bg-paper py-14 lg:py-20')}
   </main>`
+}
+
+function aboutDivisionDetail(divisionId) {
+  const div = orgDivisions.find(d => d.id === divisionId)
+  if (!div) return notFoundPage('Division not found.', '#/public/about', 'Back to About Us')
+  const posList = activePositionsForOrgDivision(div.name)
+  return `<main id="main">
+    ${section('division-detail', `
+      <nav aria-label="Breadcrumb" class="mb-6 flex flex-wrap items-center gap-2 text-sm text-subtle">
+        <a href="#/public/about" class="inline-flex min-h-11 items-center font-semibold text-ink hover:underline">About Us</a>
+        <span aria-hidden="true" class="font-mono text-xs">/</span>
+        <span aria-current="page">${clean(div.name)}</span>
+      </nav>
+      <div class="mb-7 flex flex-wrap gap-2">
+        ${orgDivisions.map(d => `<a href="#/public/about/divisions/${encodeURIComponent(d.id)}" class="btn ${d.id === div.id ? '' : 'btn-soft'}">${clean(d.name)}</a>`).join('')}
+      </div>
+      <div class="panel mb-8">
+        <div class="eyebrow mb-2 text-subtle">Division</div>
+        <h1 id="page-heading" tabindex="-1" class="heading">${clean(div.name)}</h1>
+        ${text(div.description, 'mt-3 max-w-2xl')}
+      </div>
+      <div>
+        ${sub('Positions in this division')}
+        ${posList.length
+          ? grid(posList.map(p => `<a href="#/public/about/positions/${encodeURIComponent(p.id)}" class="panel flex items-center justify-between gap-4 transition-colors hover:border-ink">
+              <div class="min-w-0">
+                <h3 class="text-base font-bold text-ink">${clean(p.Name)}</h3>
+                <p class="mt-1 text-xs text-subtle">View position details &amp; job description</p>
+              </div>
+              <span class="shrink-0 text-subtle" aria-hidden="true">${icon('right', 16)}</span>
+            </a>`).join(''), 'sm:grid-cols-2 lg:grid-cols-3')
+          : empty('No positions listed under this division yet.')}
+      </div>
+    `, 'py-12 lg:py-16')}
+  </main>`
+}
+
+function aboutPositionDetail(positionId) {
+  const pos = read('positions').find(p => p.id === positionId && p.Status !== 'Inactive')
+  if (!pos) return notFoundPage('Position not found.', '#/public/about', 'Back to About Us')
+  const parentDiv = orgDivisions.find(d => d.name === (pos['Org Division'] || 'Live Production')) || orgDivisions[1]
+  const jobDesc = String(pos['Job Description'] || '').trim()
+  return `<main id="main">
+    ${section('position-detail', `
+      <nav aria-label="Breadcrumb" class="mb-6 flex flex-wrap items-center gap-2 text-sm text-subtle">
+        <a href="#/public/about" class="inline-flex min-h-11 items-center font-semibold text-ink hover:underline">About Us</a>
+        <span aria-hidden="true" class="font-mono text-xs">/</span>
+        <a href="#/public/about/divisions/${encodeURIComponent(parentDiv.id)}" class="inline-flex min-h-11 items-center font-semibold text-ink hover:underline">${clean(parentDiv.name)}</a>
+        <span aria-hidden="true" class="font-mono text-xs">/</span>
+        <span aria-current="page">${clean(pos.Name)}</span>
+      </nav>
+      <article class="panel max-w-3xl">
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <span class="badge">${clean(parentDiv.name)}</span>
+        </div>
+        <h1 id="page-heading" tabindex="-1" class="heading">${clean(pos.Name)}</h1>
+        <div class="mt-6 border-t border-line pt-5">
+          ${sub('Job Description')}
+          ${jobDesc
+            ? `<div class="copy-justify whitespace-pre-line text-sm leading-relaxed text-ink">${clean(jobDesc)}</div>`
+            : `<p class="copy-justify text-sm leading-relaxed text-subtle">Official job description for ${clean(pos.Name)} has not been published yet. It will be updated by the department administrator.</p>`}
+        </div>
+      </article>
+    `, 'py-12 lg:py-16')}
+  </main>`
+}
+
+function notFoundPage(message = 'The page you requested could not be found.', backHref = '#/public/home', backLabel = 'Back to Home') {
+  return `<main id="main" class="wrap py-16 md:py-20"><div class="mx-auto max-w-xl">${panel(`${titleBlock('404', 'Page not found.', message)}<div class="mt-5">${link(backLabel, backHref, 'btn-navy')}</div>`)}</div></main>`
 }
 
 function auth(path) {
@@ -253,12 +331,12 @@ function auth(path) {
         ${photo(asset('hero'), 'Camera crew filming in church', '[&_img]:object-right')}
         <div class="absolute inset-0 bg-black/65"></div>
       </div>
-      <div class="eyebrow mb-3 text-subtle-dark">NEXTGEN / MEMBER ACCESS</div>
+      <div class="eyebrow mb-3 text-subtle-dark">NEXTGEN / ACCOUNT ACCESS</div>
       <p class="heading max-w-sm">Serve with purpose.</p>
     </aside>
     <div class="flex items-center justify-center border border-line bg-surface px-5 py-8 md:px-10">
-      <div class="w-full max-w-sm">
-        ${titleBlock('Member access', signup ? 'Create an account.' : 'Welcome back.', signup ? 'Sign up to request access to the NEXTGEN workspace.' : 'Sign in to your NEXTGEN workspace.')}
+      <div class="w-full max-w-md">
+        ${titleBlock('Account access', signup ? 'Create an account.' : 'Welcome back.', signup ? 'Sign up to request access to NEXTGEN.' : 'Sign in to your member workspace or admin console.')}
         <form data-form="${signup ? 'signup' : 'login'}" class="grid gap-3.5">
           ${signup ? field('Name', 'text', '', true, 'autocomplete="name"') : ''}
           ${field('Email', 'email', '', true, 'autocomplete="email"')}
@@ -278,11 +356,14 @@ function pending() {
   return `<main id="main" class="wrap py-16 md:py-20"><div class="mx-auto max-w-xl">${panel(`${titleBlock('Account status', 'Access pending.', `Hi ${member()?.Name || member()?.displayName || 'there'}. Your account is active, and a Super Admin still needs to assign your role and service levels.`)}${tag('Awaiting assignment')}<div class="mt-6 flex flex-wrap gap-2.5">${link('Back to Home', '#/', 'btn-soft')}${act('Sign out', 'logout', 'btn-danger')}</div>`)}</div></main>`
 }
 
+const formatClockTime = (d = new Date()) =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+
 function workspace(area, key, body) {
   const isAdmin = area === 'admin'
   const nav = isAdmin ? admin : internal
   const display = nav.find(([id]) => id === key)?.[1] || 'Overview'
-  const homeHref = `#/${area}/${isAdmin ? 'overview' : 'home'}`
+  const homeHref = `#/${area}/overview`
   const sideNav = isAdmin
     ? `<nav aria-label="Admin navigation" class="grid gap-0.5 p-3">${admin.map(([id, label, , group], idx) => {
       const prevGroup = idx > 0 ? admin[idx - 1][3] : null
@@ -296,27 +377,28 @@ function workspace(area, key, body) {
     ${nav.map(([id, label]) => `<a href="#/${area}/${id}" class="side-link" data-nav-link ${id === key ? 'aria-current="page"' : ''}><span class="truncate">${label}</span></a>`).join('')}
   </nav>`
 
-  return `<div class="min-h-screen bg-canvas">
-    <header class="sticky top-0 z-20 border-b border-line bg-surface">
-      <div class="flex h-[68px] items-center justify-between gap-2 px-4 md:px-6">
-        <div class="flex min-w-0 items-center gap-3">
-          <button type="button" class="btn btn-outline !px-3 lg:hidden" data-act="menu" aria-label="Toggle workspace navigation" aria-expanded="${state.menu}" aria-controls="side">${icon(state.menu ? 'close' : 'menu')}</button>
+  return `<div class="flex min-h-dvh flex-col bg-canvas">
+    <header class="sticky top-0 z-20 h-[68px] shrink-0 border-b border-line bg-surface">
+      <div class="flex h-full w-full items-center justify-between gap-2 px-3 sm:px-4 md:px-6">
+        <div class="flex min-w-0 items-center gap-2 sm:gap-3">
+          <button type="button" class="btn btn-outline !px-2.5 sm:!px-3 lg:hidden" data-act="menu" aria-label="Toggle workspace navigation" aria-expanded="${state.menu}" aria-controls="side">${icon(state.menu ? 'close' : 'menu')}</button>
           <button type="button" class="btn btn-outline hidden !px-3 lg:inline-flex" data-act="toggle-sidebar" aria-label="${state.sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}" aria-expanded="${state.sidebarOpen}" aria-controls="side">${icon('menu')}</button>
           ${brand(false, homeHref)}
           <span class="badge hidden sm:inline-flex">${isAdmin ? 'Admin Console' : 'Member Workspace'}</span>
         </div>
-        <div class="flex items-center gap-2">
-          <div class="relative" data-dropdown-wrap>
-            <button type="button" class="btn btn-outline !px-3" data-act="notifications" aria-label="Notifications" aria-expanded="${state.notifMenu}">${icon('bell')}</button>
-            ${state.notifMenu ? `<div role="menu" class="absolute right-0 mt-2 w-72 border border-line bg-surface p-4 text-sm shadow-lg"><p class="mb-2 font-mono text-xs font-medium uppercase tracking-wider text-subtle">Notifications</p><p class="leading-relaxed text-ink">Team announcement: Review the run of show before this week’s rehearsal.</p></div>` : ''}
+        <div class="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <span data-live-clock aria-label="Local time" class="hidden h-11 w-[84px] shrink-0 items-center justify-center font-mono text-sm font-medium tabular-nums text-ink sm:inline-flex">${formatClockTime()}</span>
+          <div class="relative shrink-0" data-dropdown-wrap>
+            <button type="button" class="btn btn-outline !px-2.5 sm:!px-3" data-act="notifications" aria-label="Notifications" aria-expanded="${state.notifMenu}">${icon('bell')}</button>
+            ${state.notifMenu ? `<div role="menu" class="absolute right-0 mt-2 w-[min(90vw,18rem)] border border-line bg-surface p-4 text-sm shadow-lg"><p class="mb-2 font-mono text-xs font-medium uppercase tracking-wider text-subtle">Notifications</p><p class="leading-relaxed text-ink">Team announcement: Review the run of show before this week’s rehearsal.</p></div>` : ''}
           </div>
-          <div class="relative" data-dropdown-wrap>
-            <button type="button" class="flex min-h-11 items-center gap-2 border border-border bg-white pr-2.5 pl-1.5 text-left transition-colors hover:border-ink hover:bg-paper" data-act="profile" aria-label="Profile menu" aria-expanded="${state.profileMenu}">
+          <div class="relative shrink-0" data-dropdown-wrap>
+            <button type="button" class="flex min-h-11 items-center gap-1.5 rounded-md px-1.5 text-left transition-colors hover:bg-paper sm:gap-2 sm:px-2" data-act="profile" aria-label="Profile menu" aria-expanded="${state.profileMenu}">
               ${avatar(member()?.Name)}
-              <span class="hidden text-sm font-bold sm:inline">${clean(member()?.Name)}</span>
+              <span class="hidden text-sm font-bold text-ink sm:inline">${clean(member()?.Name)}</span>
               ${icon('down', 14)}
             </button>
-            ${state.profileMenu ? `<div role="menu" class="absolute right-0 mt-2 w-64 border border-line bg-surface p-3 shadow-lg">
+            ${state.profileMenu ? `<div role="menu" class="absolute right-0 mt-2 w-[min(90vw,16rem)] border border-line bg-surface p-3 shadow-lg">
               <div class="flex items-center gap-2.5 border-b border-line pb-3">
                 ${avatar(member()?.Name)}
                 <div class="min-w-0">
@@ -333,7 +415,7 @@ function workspace(area, key, body) {
       </div>
     </header>
     ${state.menu ? `<div class="fixed inset-0 z-30 bg-black/50 transition-opacity duration-300 lg:hidden" data-act="close-menu" aria-hidden="true"></div>` : ''}
-    <div id="workspace-shell" class="grid transition-[grid-template-columns] duration-300 ease-in-out ${state.sidebarOpen ? 'lg:grid-cols-[244px_minmax(0,1fr)]' : 'lg:grid-cols-[0px_minmax(0,1fr)]'}">
+    <div id="workspace-shell" class="grid flex-1 transition-[grid-template-columns] duration-300 ease-in-out ${state.sidebarOpen ? 'lg:grid-cols-[244px_minmax(0,1fr)]' : 'lg:grid-cols-[0px_minmax(0,1fr)]'}">
       <aside id="side" class="${state.menu ? 'fixed inset-y-0 left-0 z-40 flex w-[276px] max-w-[85vw] translate-x-0 shadow-2xl' : 'fixed inset-y-0 left-0 z-40 flex w-[276px] max-w-[85vw] -translate-x-full pointer-events-none'} flex-col overflow-x-hidden overflow-y-auto border-r border-line bg-surface transition-[transform,opacity,width] duration-300 ease-in-out lg:sticky lg:top-[68px] lg:z-auto lg:h-[calc(100dvh-68px)] lg:max-w-none lg:translate-x-0 lg:shadow-none ${state.sidebarOpen ? 'lg:pointer-events-auto lg:w-[244px] lg:opacity-100' : 'lg:pointer-events-none lg:w-0 lg:border-r-0 lg:opacity-0'}">
         <div class="flex h-[68px] shrink-0 items-center justify-between border-b border-line px-4 lg:hidden">
           ${brand(false, homeHref)}
@@ -341,11 +423,11 @@ function workspace(area, key, body) {
         </div>
         <div class="min-w-[244px] flex-1">${sideNav}</div>
         <div class="mt-auto min-w-[244px] border-t border-line px-5 py-4 font-mono text-[11px] leading-relaxed text-subtle">
-          nextgen. v 1.0. all right reserved
+          NextGen. v 1.0.<br>All right reserved
         </div>
       </aside>
-      <main id="main" class="mx-auto w-full min-w-0 max-w-[1380px] p-4 sm:p-6 md:p-8 xl:p-10">
-        <nav aria-label="Breadcrumb" class="mb-5 flex flex-wrap items-center gap-2 text-sm text-subtle">
+      <main id="main" class="mx-auto w-full min-w-0 max-w-[1380px] px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6 xl:px-10">
+        <nav aria-label="Breadcrumb" class="mb-3 flex flex-wrap items-center gap-2 text-sm text-subtle">
           <a href="${homeHref}" class="inline-flex min-h-11 items-center font-semibold text-ink hover:underline">${isAdmin ? 'Admin' : 'Workspace'}</a>
           <span aria-hidden="true" class="font-mono text-xs">/</span>
           <span aria-current="page" class="text-subtle">${display}</span>
@@ -361,17 +443,75 @@ function tabs(items, selected, name) {
 }
 
 function memberHome() {
-  const upcomingEvents = published('events').slice(0, 3)
-  const activeProjects = read('projects').slice(0, 2)
+  const currentUser = member()
+  const personalSchedules = getPersonalUpcomingSchedules({
+    user: currentUser,
+    events: read('events'),
+    crewDirectory: read('crew'),
+    services: read('services'),
+    monthWeeks: getMonthWeeks(),
+  })
+  const personalProjects = getPersonalActiveProjects({
+    user: currentUser,
+    projects: read('projects'),
+    crewDirectory: read('crew'),
+  })
+  const docs = published('media')
+  const slideCount = docs.length
+  const slideIdx = slideCount ? ((state.docSlide % slideCount) + slideCount) % slideCount : 0
+  const activeDoc = docs[slideIdx] || null
+
   const entries = [
-    ['guide', 'Service Guide', 'Prepare your materials and track your service checklist.'],
-    ['schedule', 'Upcoming Schedule & Project', 'Review song lists, upcoming events, and team projects.'],
+    ['service-guide', 'Service Guide', 'Review guidelines for your assigned service positions.'],
+    ['schedule', 'Upcoming Schedule & Project', 'Review song lists, full service roster, and team projects.'],
     ['learning', 'Learning Center', 'Build practical production skills and complete module tests.'],
   ]
+
+  const upcomingSchedulePanel = panel(`${sub('Upcoming Schedule')}${personalSchedules.length
+    ? personalSchedules.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0">
+        <p class="font-mono text-xs uppercase tracking-wide text-subtle">${r.dateLabel ? `${clean(r.dateLabel)} · ` : ''}${clean(r.session)}${r.time ? ` · ${clean(r.time)}` : ''}</p>
+        <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <p class="font-bold text-ink">${clean(r.service)}</p>
+          ${r.positions.length ? `<span class="badge">${clean(r.positions.join(' · '))}</span>` : ''}
+        </div>
+      </div>`).join('')
+    : '<p class="text-sm text-subtle">No upcoming schedule.</p>'}<div class="mt-4">${link('View all schedules', '#/member/schedule', 'btn-soft')}</div>`)
+
+  const activeProjectsPanel = personalProjects.length
+    ? panel(`${sub('Active Projects')}${personalProjects.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0"><div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold text-ink">${clean(r.Title)}</p>${tag(r.Status)}</div><p class="mt-1 text-sm text-subtle">${clean(r.PIC || '—')} · ${r['Due Date'] ? clean(stamp(r['Due Date'])) : clean(r.Timeline || '')}</p></div>`).join('')}<div class="mt-4">${link('View projects', '#/member/schedule', 'btn-soft')}</div>`)
+    : ''
+
+  const documentationShowcase = activeDoc
+    ? `<section class="mt-9">
+        <div class="panel grid items-center gap-8 p-6 md:p-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-10">
+          <div class="flex flex-col justify-center">
+            <div class="eyebrow mb-3 text-subtle">Documentation</div>
+            <h2 class="heading">${clean(activeDoc.Title)}</h2>
+            ${text(activeDoc.Description || 'Recent NEXTGEN multimedia department activity documentation.', 'copy-justify mt-4 text-sm md:text-base')}
+            ${slideCount > 1 ? `<div class="mt-6 flex flex-wrap items-center gap-2">
+              <button type="button" class="btn btn-soft !min-h-9 !px-3 !py-1.5" data-act="doc-prev" aria-label="Previous documentation slide">Previous</button>
+              <button type="button" class="btn btn-soft !min-h-9 !px-3 !py-1.5" data-act="doc-next" aria-label="Next documentation slide">Next</button>
+              <span class="ml-2 font-mono text-xs text-subtle">${slideIdx + 1} / ${slideCount}</span>
+            </div>` : ''}
+          </div>
+          <div class="relative min-w-0" data-doc-slider>
+            <div class="overflow-hidden rounded-[20px] border border-line/80 bg-surface p-2 shadow-[0_12px_32px_-14px_rgba(20,20,20,0.16)]">
+              <div class="overflow-hidden rounded-[14px]">
+                ${photo(activeDoc.Image, activeDoc.Title, 'aspect-[4/3] w-full')}
+              </div>
+            </div>
+            ${slideCount > 1 ? `<div class="absolute right-3.5 bottom-3.5 flex items-center gap-1.5 rounded-full bg-ink/80 px-2.5 py-1.5 backdrop-blur-xs sm:right-5 sm:bottom-5 sm:px-3" role="tablist" aria-label="Documentation slides">
+              ${docs.map((d, i) => `<button type="button" role="tab" aria-selected="${i === slideIdx}" aria-label="Slide ${i + 1}: ${clean(d.Title)}" data-act="doc-slide:${i}" class="h-2 rounded-full transition-all ${i === slideIdx ? 'w-5 bg-white' : 'w-2 bg-white/45 hover:bg-white/75'}"></button>`).join('')}
+            </div>` : ''}
+          </div>
+        </div>
+      </section>`
+    : `<section class="mt-9">${sub('Latest Documentation')}${empty('No documentation yet.')}</section>`
+
   return `<section class="mb-6 bg-ink px-5 py-7 text-white md:px-8 md:py-9">
     <div class="eyebrow mb-3 text-subtle-dark">Member Overview</div>
-    <h1 class="heading" id="page-heading" tabindex="-1">Welcome, ${clean(member()?.Name.split(' ')[0])}.</h1>
-    <p class="mt-2.5 text-sm text-subtle-dark">${clean(member()?.['Service levels']?.join(' · ') || 'Multimedia Team')} · ${clean(stamp(new Date()))}</p>
+    <h1 class="heading" id="page-heading" tabindex="-1">Welcome, ${clean(currentUser?.Name.split(' ')[0])}.</h1>
+    <p class="mt-2.5 text-sm text-subtle-dark">${clean(currentUser?.['Service levels']?.join(' · ') || 'Multimedia Team')} · ${clean(stamp(new Date()))}</p>
     <div class="mt-6 flex flex-wrap items-center gap-3 border-t border-white/15 pt-4 text-sm text-neutral-200">
       <span class="border border-white/30 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-white">Announcement</span>
       <span>Review the run of show before this week’s rehearsal.</span>
@@ -382,8 +522,8 @@ function memberHome() {
     ['Mission', 'Support every service with reliable production, clear communication, and careful preparation.'],
     ['Values', 'Serve together. Practice consistently. Take care of people and equipment.'],
   ].map(([a, b]) => panel(`${sub(a)}${text(b)}`)).join(''))}
-  <section class="mt-9">${grid(panel(`${sub('Upcoming Schedule')}${upcomingEvents.length ? upcomingEvents.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0"><p class="font-mono text-xs uppercase tracking-wide text-subtle">Week ${clean(r.Week || '1')} · ${clean(r.Session || '')} ${r.Time ? `· ${clean(r.Time)}` : ''}</p><p class="mt-1 font-bold">${clean(r.Service || r.Title)}</p></div>`).join('') : text('No upcoming scheduled events.', 'text-sm')}<div class="mt-4">${link('View all schedules', '#/member/schedule', 'btn-soft')}</div>`) + panel(`${sub('Active Projects')}${activeProjects.length ? activeProjects.map(r => `<div class="border-t border-line py-3 first:border-t-0 first:pt-0"><div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">${clean(r.Title)}</p>${tag(r.Status)}</div><p class="mt-1 text-sm text-subtle">${clean(r.PIC || r.Team || '—')} · ${r['Due Date'] ? clean(stamp(r['Due Date'])) : clean(r.Timeline || '')}</p></div>`).join('') : text('No active projects.', 'text-sm')}<div class="mt-4">${link('View projects', '#/member/schedule', 'btn-soft')}</div>`), 'md:grid-cols-2')}</section>
-  <section class="mt-9">${sub('Latest Documentation')}${grid(published('media').map(m => `<article class="card-media"><div class="card-media-thumb">${photo(m.Image, m.Title, 'aspect-[2]')}</div><p class="pt-3.5 text-sm font-bold">${clean(m.Title)}</p></article>`).join('') || empty('No documentation yet'))}</section>
+  <section class="mt-9">${personalProjects.length ? grid(upcomingSchedulePanel + activeProjectsPanel, 'md:grid-cols-2') : upcomingSchedulePanel}</section>
+  ${documentationShowcase}
   <section class="mt-9">${sub('Explore the workspace')}${grid(entries.map(([id, label, desc]) => `<div class="panel flex flex-col justify-between"><div><h3 class="text-lg font-bold tracking-[-.02em]">${label}</h3>${text(desc, 'mt-2 text-sm')}</div><div class="mt-5">${link('Open', `#/member/${id}`, 'btn-navy')}</div></div>`).join(''))}</section>`
 }
 
@@ -397,40 +537,61 @@ function department() {
 }
 
 function guide() {
-  const g = published('guides').find(r => r.Title === state.guide)
-  const prep = list(g?.Preparation)
-  return titleBlock('Prepare & serve', 'Service Guide', 'Select a service level to review its preparation, responsibilities, and technical requirements.') + tabs(levels, state.guide, 'guide') + (g ? grid(panel(`${sub(`${g.Title} checklist`)}${text(`${prep.filter((_, i) => state.checks.has(`${g.id}:${i}`)).length} of ${prep.length} tasks complete`, 'mb-4 text-sm')}<div class="grid">${prep.map((item, i) => `<label class="flex min-h-11 items-center gap-3 border-t border-line py-2 text-sm"><input aria-label="${clean(item)}" class="size-4 accent-black" type="checkbox" data-check="${g.id}:${i}" ${state.checks.has(`${g.id}:${i}`) ? 'checked' : ''}>${clean(item)}</label>`).join('')}</div>`) + panel(`${sub('Service-day details')}<dl class="grid gap-3 text-sm">${['Practice', 'Arrival', 'Responsibilities', 'Dress code', 'Technical requirements'].map(label => `<div class="border-t border-line pt-3"><dt class="font-bold text-ink">${label}</dt><dd class="mt-1 text-subtle">${clean(g[label])}</dd></div>`).join('')}</dl>`), 'lg:grid-cols-[.85fr_1.15fr]') : empty('No published guide for this level.'))
+  const allPublished = published('guidelines')
+  const { assignedPositions, matchedGuidelines } = getGuidelinesForUser({
+    user: member(),
+    events: read('events'),
+    projects: read('projects'),
+    crewDirectory: read('crew'),
+    positionGuidelines: allPublished,
+  })
+  const positionNames = allPublished.map(g => g.Position).filter(Boolean)
+  const filterItems = ['assigned', ...positionNames]
+  const activeFilter = filterItems.includes(state.guidePos) ? state.guidePos : 'assigned'
+  const visibleGuides = activeFilter === 'assigned'
+    ? matchedGuidelines
+    : allPublished.filter(g => g.Position === activeFilter).map(g => ({ ...g, items: list(g.Guidelines) }))
+
+  const filterBar = `<div role="group" aria-label="Position guidelines filter" class="mb-6 flex flex-wrap gap-2">
+    <button type="button" aria-pressed="${activeFilter === 'assigned'}" data-act="guidePos:assigned" class="btn ${activeFilter === 'assigned' ? '' : 'btn-soft'}">My Assigned Positions${assignedPositions.length ? ` (${assignedPositions.length})` : ''}</button>
+    ${positionNames.map(pos => `<button type="button" aria-pressed="${activeFilter === pos}" data-act="guidePos:${clean(pos)}" class="btn ${activeFilter === pos ? '' : 'btn-soft'}">${clean(pos)}</button>`).join('')}
+  </div>`
+
+  const cards = visibleGuides.length
+    ? `<div class="grid gap-5">${visibleGuides.map(g => `<article class="panel">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+          <div>
+            <h2 class="subheading">${clean(g.Position)}</h2>
+            ${g.matchedForPositions?.length ? `<p class="mt-1 text-xs text-subtle">Assigned role: ${clean(g.matchedForPositions.join(', '))}</p>` : ''}
+          </div>
+          <span class="badge">Position Guidelines</span>
+        </div>
+        <ul class="copy-justify space-y-2.5 text-sm leading-relaxed text-ink">
+          ${(g.items || list(g.Guidelines)).map(item => `<li class="flex items-start gap-2.5 border-t border-line/70 pt-2.5 first:border-t-0 first:pt-0"><span class="mt-2 size-1.5 shrink-0 rounded-full bg-ink" aria-hidden="true"></span><span>${clean(item)}</span></li>`).join('')}
+        </ul>
+        ${g.Notes ? `<div class="copy-justify mt-5 border-t border-line pt-3.5 text-sm text-subtle"><strong class="text-ink">Notes:</strong> ${clean(g.Notes)}</div>` : ''}
+      </article>`).join('')}</div>`
+    : empty(
+      activeFilter === 'assigned' ? 'No assigned position guidelines yet.' : 'No guidelines published for this position.',
+      activeFilter === 'assigned'
+        ? 'Once you are assigned to a service schedule or project, the guidelines for your position will appear here automatically. You can also browse guidelines by position above.'
+        : 'Select another position above.',
+    )
+
+  return titleBlock('Prepare & serve', 'Service Guide', 'Position-based service guidelines. Your guidelines update automatically based on your assigned position.') + filterBar + cards
 }
 
 function schedule() {
   const songCategories = ['Cornerstone', 'Teens', 'Kids']
-  const activeServices = read('services').filter(s => s.Status !== 'Inactive')
-  const serviceOrder = activeServices.length
-    ? activeServices.map(s => s.Name)
-    : ['Cornerstone', 'Teens', 'Kids - Nginden', 'Kids - Manyar', 'Kids - Citraland']
   const monthWeeks = getMonthWeeks()
   const activeWeekObj = monthWeeks.find(w => w.week === state.scheduleWeek) || monthWeeks[0]
   const activeWeekNum = activeWeekObj?.week || 1
-  const weekStr = String(activeWeekNum)
-  const weekEventRows = published('events').filter(r => String(r.Week) === weekStr)
-  const rosterGroups = serviceOrder
-    .map(service => {
-      const rows = weekEventRows.filter(r => r.Service === service)
-      if (!rows.length) return null
-      const svcMeta = activeServices.find(s => s.Name === service)
-      const dayKey = svcMeta ? (svcMeta.Day === 'Saturday' ? 'saturday' : 'sunday') : (service === 'Cornerstone' ? 'saturday' : 'sunday')
-      const sessions = rows.map(r => ({
-        label: r.Session || 'Sesi 1',
-        time: r.Time || '',
-        crew: list(r.Crew).map(line => {
-          const [nama, posisi] = line.split('|').map(x => x.trim())
-          return { nama: nama || '—', posisi: posisi || '—' }
-        }),
-      })).filter(s => s.crew.length > 0)
-      return sessions.length ? { service, dayKey, sessions } : null
-    })
-    .filter(Boolean)
-  const projects = read('projects')
+  const rosterGroups = getAllWeeklySchedules({
+    events: read('events'),
+    services: read('services'),
+    weekObj: activeWeekObj,
+  })
+  const projects = getAllProjects({ projects: read('projects') })
 
   const renderServiceRoster = group => {
     const dateLabel = activeWeekObj ? activeWeekObj[group.dayKey] : ''
@@ -476,7 +637,7 @@ function schedule() {
       </label>
     </div>` +
     `<section>${sub('Song List')}${grid(songCategories.map(category => {
-      const songs = published('songs').filter(r => r.Title === category && String(r.Week) === weekStr).flatMap(r => list(r.Songs))
+      const songs = getAllWeeklySongs({ songs: read('songs'), week: activeWeekNum, category })
       return panel(`<h3 class="subheading mb-3">${category}</h3><ol class="list-decimal space-y-2 pl-5 text-sm">${songs.map(s => `<li>${clean(s)}</li>`).join('') || '<li>No songs published for this week.</li>'}</ol>`)
     }).join(''), 'md:grid-cols-3')}</section>` +
     `<section class="mt-9">
@@ -531,7 +692,17 @@ function sop() {
   const items = read('procedures')
     .filter(r => r.Status === 'Published' && r.isPublished === true && r.audience === 'internal')
     .filter(r => state.category === 'All' || r.Category === state.category)
-  return titleBlock('Operations', 'Standard Operating Procedures', 'Quick references for safe, consistent equipment operation.') + tabs(categories, state.category, 'category') + (items.map(r => `<details class="panel mb-3"><summary class="flex min-h-11 items-center justify-between gap-3 font-bold"><span class="flex flex-wrap items-center gap-2">${clean(r.Title)} ${tag(r.Category)}</span>${icon('down')}</summary><div class="mt-4 grid gap-4 border-t border-line pt-4 text-sm"><div class="grid gap-3 sm:grid-cols-2"><p><strong>Do:</strong> ${clean(r.Do)}</p><p><strong>Don’t:</strong> ${clean(r["Don't"])}</p></div>${text(r.Instructions)}<div>${act('Quick reference', `procedure:${r.id}`, 'btn-soft')}</div></div></details>`).join('') || empty('No procedures in this category.'))
+  return titleBlock('Operations', 'Standard Operating Procedures', 'Quick references for safe, consistent equipment operation.') +
+    tabs(categories, state.category, 'category') +
+    grid(items.map((r, i) => `<article class="card-media flex flex-col">
+      <div class="card-media-thumb">${thumbnail(i % 3)}</div>
+      <div class="flex flex-1 flex-col pt-4">
+        <div class="mb-3 flex flex-wrap gap-2">${tag(r.Category)}</div>
+        <h2 class="subheading">${clean(r.Title)}</h2>
+        ${text(r.Instructions, 'copy-justify my-3 text-sm')}
+        <div class="mt-auto pt-2">${act('Open SOP', `procedure:${r.id}`, 'btn-navy')}</div>
+      </div>
+    </article>`).join('') || empty('No procedures in this category.'))
 }
 
 const recordQuiz = id => results.find(r => r.user === state.user && r.quiz === id)
@@ -539,8 +710,8 @@ const recordQuiz = id => results.find(r => r.user === state.user && r.quiz === i
 function learning() {
   const modules = published('materials')
   const m = modules.find(r => r.id === state.drill)
-  if (m) return `${act('Back to Learning Center', 'module:', 'btn-soft')}<div class="mt-5">${titleBlock(m.Division, m.Title, m.Description)}</div>${panel(`${sub('Learning materials & instructions')}<ol class="list-decimal space-y-2 pl-5 text-sm">${list(m.Instructions).map(x => `<li>${clean(x)}</li>`).join('')}</ol>`)}<section class="mt-7">${sub('Module tests')}${grid(published('quizzes').filter(q => q.Module === m.Title).map(q => { const r = recordQuiz(q.id); return panel(`<h3 class="text-lg font-bold">${clean(q.Test)}</h3>${text(r ? `Completed · Score: ${r.score}%` : 'One attempt · No time limit', 'my-3 text-sm')}${act(r ? 'View result' : `Start ${q.Test.toLowerCase()}`, `quiz:${q.id}`, r ? 'btn-soft' : 'btn-whatsapp')}`) }).join('') || empty('No tests published.'), 'md:grid-cols-2')}</section>`
-  return titleBlock('Skills development', 'Learning Center', 'Explore technical modules, practice practical skills, and track your progress.') + tabs(['All', ...divisions.map(d => d.name)], state.learning, 'learning') + grid(modules.filter(r => state.learning === 'All' || r.Division === state.learning).map((x, i) => `<article class="card-media flex flex-col"><div class="card-media-thumb">${thumbnail(i % 3)}</div><div class="flex flex-1 flex-col pt-4"><div class="mb-3 flex flex-wrap gap-2">${tag(x.Division)}${tag(x.Difficulty)}</div><h2 class="subheading">${clean(x.Title)}</h2>${text(x.Description, 'my-3 text-sm')}<div class="mt-auto pt-2">${act('Open module', `module:${x.id}`, 'btn-navy')}</div></div></article>`).join('') || empty('No learning modules in this division.'))
+  if (m) return `${act('Back to Learning Center', 'module:', 'btn-soft')}<div class="mt-5">${titleBlock(m.Division, m.Title, m.Description)}</div>${panel(`${sub('Learning materials & instructions')}<ol class="copy-justify list-decimal space-y-2 pl-5 text-sm">${list(m.Instructions).map(x => `<li>${clean(x)}</li>`).join('')}</ol>`)}<section class="mt-7">${sub('Module tests')}${grid(published('quizzes').filter(q => q.Module === m.Title).map(q => { const r = recordQuiz(q.id); return panel(`<h3 class="text-lg font-bold">${clean(q.Test)}</h3>${text(r ? `Completed · Score: ${r.score}%` : 'One attempt · No time limit', 'my-3 text-sm')}${act(r ? 'View result' : `Start ${q.Test.toLowerCase()}`, `quiz:${q.id}`, r ? 'btn-soft' : 'btn-whatsapp')}`) }).join('') || empty('No tests published.'), 'md:grid-cols-2')}</section>`
+  return titleBlock('Skills development', 'Learning Center', 'Explore technical modules, practice practical skills, and track your progress.') + tabs(['All', ...divisions.map(d => d.name)], state.learning, 'learning') + grid(modules.filter(r => state.learning === 'All' || r.Division === state.learning).map((x, i) => `<article class="card-media flex flex-col"><div class="card-media-thumb">${thumbnail(i % 3)}</div><div class="flex flex-1 flex-col pt-4"><div class="mb-3 flex flex-wrap gap-2">${tag(x.Division)}${tag(x.Difficulty)}</div><h2 class="subheading">${clean(x.Title)}</h2>${text(x.Description, 'copy-justify my-3 text-sm')}<div class="mt-auto pt-2">${act('Open module', `module:${x.id}`, 'btn-navy')}</div></div></article>`).join('') || empty('No learning modules in this division.'))
 }
 
 function rankings() {
@@ -556,7 +727,19 @@ function rankings() {
   ${ranks.length ? `<ol class="grid">${ranks.map((r, i) => { const parts = divisions.map(d => r.divisionScores[d.name] || 0); return `<li class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line py-4 md:grid-cols-[36px_minmax(150px,1fr)_minmax(160px,1.3fr)_75px]"><span class="font-mono text-sm text-subtle">${String(i + 1).padStart(2, '0')}</span><div class="flex min-w-0 items-center gap-2.5">${avatar(r.displayName)}<strong class="truncate">${clean(r.displayName)}</strong></div><div class="col-span-full row-start-2 md:col-span-1 md:row-auto"><div class="flex h-3 w-full overflow-hidden border border-line bg-paper" role="img" aria-label="${parts.map((p, j) => `${divisions[j].name}: ${p}`).join(', ')}">${parts.map((p, j) => `<span style="width:${p / max * 100}%;background:${divisions[j].color}" title="${divisions[j].name}: ${p}"></span>`).join('')}</div></div><span class="col-start-3 row-start-1 text-right font-mono text-sm font-medium md:col-start-4 md:row-auto">${r.totalScore} pts</span></li>` }).join('')}</ol>` : empty('No scores for this year.', 'Select a different annual period to see completed results.')}</div>`
 }
 
-const memberPages = { home: memberHome, department, guide, schedule, attendance, sop, learning, leaderboard: rankings }
+const memberPages = {
+  overview: memberHome,
+  home: memberHome,
+  about: department,
+  department,
+  'service-guide': guide,
+  guide,
+  schedule,
+  attendance,
+  sop,
+  learning,
+  leaderboard: rankings,
+}
 
 const toTimeInputValue = value => {
   const m = String(value || '').trim().match(/^(\d{1,2})[:.](\d{2})/)
@@ -632,10 +815,10 @@ function searchableSelect({ name = '', options = [], value = '', placeholder = '
 const crewRowHtml = (nama = '', posisi = '') => {
   const crewOpts = masterOptions('crew')
   const posOpts = masterOptions('positions')
-  return `<div class="crew-row grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+  return `<div class="crew-row grid grid-cols-1 items-center gap-2 border-b border-line/70 pb-2.5 last:border-b-0 last:pb-0 sm:grid-cols-[1fr_1fr_auto] sm:border-b-0 sm:pb-0">
   ${searchableSelect({ name: 'crewNama', options: crewOpts, value: nama, placeholder: 'Cari nama…', valueAttrs: 'data-crew-nama', ariaLabel: 'Nama pelayan' })}
   ${searchableSelect({ name: 'crewPosisi', options: posOpts, value: posisi, placeholder: 'Cari posisi…', valueAttrs: 'data-crew-posisi', ariaLabel: 'Posisi pelayan' })}
-  <button type="button" data-act="remove-crew" class="btn btn-outline !min-h-11 !px-3" aria-label="Hapus baris pelayan">${icon('close', 14)}</button>
+  <button type="button" data-act="remove-crew" class="btn btn-outline !min-h-10 justify-self-end !px-3 sm:!min-h-11 sm:justify-self-auto" aria-label="Hapus baris pelayan">${icon('close', 14)}</button>
 </div>`
 }
 
@@ -652,7 +835,7 @@ function field(name, type = 'text', value = '', required = true, attrs = '') {
   const base = `name="${clean(name)}" class="field${type === 'password' ? ' pr-11' : ''}" ${required ? 'required' : ''} ${attrs}`
   if (type === 'crew') {
     const rows = parseCrewRows(value)
-    return `<fieldset class="grid gap-2 border border-border p-3"><legend class="px-1 text-sm font-bold text-ink">${clean(name)}</legend><div class="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-mono uppercase tracking-wide text-subtle"><span>Nama (Crew Directory)</span><span>Posisi (Position Master)</span><span class="w-10"></span></div><div data-crew-list class="grid gap-2">${rows.map(r => crewRowHtml(r.nama, r.posisi)).join('')}</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1">${act('Add crew member', 'add-crew', 'btn-soft !min-h-9 !px-3 !py-1.5 text-xs')}<span class="text-xs text-subtle">Kelola daftar di Crew Directory &amp; Position Management</span></div></fieldset>`
+    return `<fieldset class="grid gap-2 border border-border p-3"><legend class="px-1 text-sm font-bold text-ink">${clean(name)}</legend><div class="hidden grid-cols-[1fr_1fr_auto] gap-2 text-xs font-mono uppercase tracking-wide text-subtle sm:grid"><span>Nama (Crew Directory)</span><span>Posisi (Position Master)</span><span class="w-10"></span></div><div data-crew-list class="grid gap-2.5 sm:gap-2">${rows.map(r => crewRowHtml(r.nama, r.posisi)).join('')}</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1">${act('Add crew member', 'add-crew', 'btn-soft !min-h-9 !px-3 !py-1.5 text-xs')}<span class="text-xs text-subtle">Kelola daftar di Crew Directory &amp; Position Management</span></div></fieldset>`
   }
   if (type === 'songlist') {
     const rows = list(value)
@@ -818,6 +1001,18 @@ function adminEventsPage() {
     </section>`
 }
 
+function resolvePublicBody(path) {
+  if (path === '/' || path === '/public/home') return publicHome() + footer()
+  if (path === '/about' || path === '/public/about') return about() + footer()
+  if (path === '/signup' || path === '/login') return auth(path)
+  if (path === '/pending') return pending()
+  const divMatch = path.match(/^\/public\/about\/divisions\/([^/]+)$/)
+  if (divMatch) return aboutDivisionDetail(decodeURIComponent(divMatch[1])) + footer()
+  const posMatch = path.match(/^\/public\/about\/positions\/([^/]+)$/)
+  if (posMatch) return aboutPositionDetail(decodeURIComponent(posMatch[1])) + footer()
+  return notFoundPage() + footer()
+}
+
 function render() {
   const path = route()
   const user = member()
@@ -828,9 +1023,26 @@ function render() {
   }
   const [, area, key] = path.split('/')
   let body
-  if (area === 'member') body = workspace(area, key, (memberPages[key] || memberHome)())
-  else if (area === 'admin') body = workspace(area, key, key === 'ranks' ? rankings() : key === 'events' ? adminEventsPage() : schemas[key] ? adminTable(key) : overview())
-  else body = publicNav(path) + (path === '/about' ? about() + footer() : path === '/signup' || path === '/login' ? auth(path) : path === '/pending' ? pending() : publicHome() + footer())
+  if (area === 'member') {
+    const canonicalMap = { home: 'overview', department: 'about', guide: 'service-guide' }
+    const resolvedKey = canonicalMap[key] || key || 'overview'
+    const pageFn = memberPages[resolvedKey]
+    body = workspace(area, resolvedKey, pageFn ? pageFn() : notFoundPage('The member page you requested was not found.', '#/member/overview', 'Back to Overview'))
+  } else if (area === 'admin') {
+    const resolvedKey = key === 'guides' ? 'guidelines' : (key || 'overview')
+    const adminBody = resolvedKey === 'ranks'
+      ? rankings()
+      : resolvedKey === 'events'
+        ? adminEventsPage()
+        : resolvedKey === 'overview'
+          ? overview()
+          : schemas[resolvedKey]
+            ? adminTable(resolvedKey)
+            : notFoundPage('The admin page you requested was not found.', '#/admin/overview', 'Back to Dashboard')
+    body = workspace(area, resolvedKey, adminBody)
+  } else {
+    body = publicNav(path) + resolvePublicBody(path)
+  }
 
   const prevSideScroll = root.querySelector('#side')?.scrollTop ?? 0
   root.innerHTML = `<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:border focus:border-ink focus:bg-white focus:px-4 focus:py-2 focus:font-bold" data-act="main">Skip to content</a>${body}<div id="toast" role="status" aria-live="polite" class="fixed right-4 bottom-4 z-50 flex max-w-[90vw] items-center gap-3 border border-white/25 bg-ink px-4 py-3 text-sm font-semibold text-white shadow-lg" ${state.message ? '' : 'hidden'}><span data-toast-text>${clean(state.message)}</span><button type="button" data-act="dismiss-toast" aria-label="Dismiss notification" class="inline-flex size-6 items-center justify-center text-neutral-300 hover:text-white">${icon('close', 14)}</button></div><dialog class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(92vw,660px)] flex-col overflow-hidden border border-line bg-surface p-0 shadow-2xl open:flex" aria-labelledby="dialog-title"></dialog>`
@@ -847,7 +1059,7 @@ function openDialog(title, body, key = '') {
     modalReturnAct = modalReturn?.getAttribute?.('data-act') || ''
   }
   modalKey = key
-  dialog.innerHTML = `<div class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 md:px-7"><h2 id="dialog-title" class="subheading" tabindex="-1">${clean(title)}</h2><button type="button" class="btn btn-outline !min-h-9 !px-2.5" data-act="close" aria-label="Close dialog">${icon('close', 16)}</button></div><div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 md:px-7 md:py-6">${body}</div>`
+  dialog.innerHTML = `<div class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3.5 sm:px-5 sm:py-4 md:px-7"><h2 id="dialog-title" class="subheading" tabindex="-1">${clean(title)}</h2><button type="button" class="btn btn-outline !min-h-9 !px-2.5" data-act="close" aria-label="Close dialog">${icon('close', 16)}</button></div><div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5 md:px-7 md:py-6 [&_p]:text-pretty">${body}</div>`
   if (!dialog.open) dialog.showModal()
   dialog.querySelector('h2').focus()
   dialog.onclose = () => {
@@ -868,7 +1080,7 @@ function edit(key, id) {
   upload = null
   const defaults = !r && (key === 'events' || key === 'songs') ? { Week: String(state.adminWeek) } : {}
   const src = r || defaults
-  openDialog(`${id ? 'Edit' : 'Add'} ${noun.toLowerCase()}`, `<form data-form="edit" data-key="${key}" data-id="${id || ''}" class="grid gap-3.5">${fields.map(f => { const ci = f.indexOf(':'); const n = ci === -1 ? f : f.slice(0, ci); const t = ci === -1 ? 'text' : f.slice(ci + 1); const optional = t === 'url' || t === 'levels' || t === 'divisions' || t === 'crew' || t === 'songlist' || (key === 'crew' && t === 'ref:positions') || (t === 'image' && r); return field(n, t, src[n], !optional) }).join('')}${key === 'media' ? `<div id="upload-preview">${r?.Image ? photo(r.Image, r.Title, 'aspect-video') : ''}</div>` : ''}${key === 'quizzes' ? text('One question per line: Prompt | Choice A | Choice B | Choice C | Correct choice number (1–3).', 'text-xs') : ''}<p data-form-error role="alert" class="text-sm font-medium text-red-800"></p><button class="btn">Save ${clean(noun.toLowerCase())}</button></form>`)
+  openDialog(`${id ? 'Edit' : 'Add'} ${noun.toLowerCase()}`, `<form data-form="edit" data-key="${key}" data-id="${id || ''}" class="grid gap-3.5">${fields.map(f => { const ci = f.indexOf(':'); const n = ci === -1 ? f : f.slice(0, ci); const t = ci === -1 ? 'text' : f.slice(ci + 1); const optional = t === 'url' || t === 'levels' || t === 'divisions' || t === 'crew' || t === 'songlist' || n === 'User ID' || n === 'Job Description' || n === 'Notes' || (key === 'media' && n === 'Description') || (key === 'crew' && t === 'ref:positions') || (t === 'image' && r); return field(n, t, src[n], !optional) }).join('')}${key === 'media' ? `<div id="upload-preview">${r?.Image ? photo(r.Image, r.Title, 'aspect-video') : ''}</div>` : ''}${key === 'guidelines' ? text('Write one guideline instruction per line. All members assigned to this position receive these guidelines.', 'text-xs') : ''}${key === 'quizzes' ? text('One question per line: Prompt | Choice A | Choice B | Choice C | Correct choice number (1–3).', 'text-xs') : ''}<p data-form-error role="alert" class="text-sm font-medium text-red-800"></p><button class="btn">Save ${clean(noun.toLowerCase())}</button></form>`)
 }
 
 const quizQuestions = q => list(q?.Questions).map(line => line.split('|').map(x => x.trim())).filter(t => t.length === 5 && /^[1-3]$/.test(t[4]))
@@ -912,13 +1124,28 @@ function processScannedToken(rawText) {
   const scanTime = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(new Date(validation.scannedAtMs))
   state.records.unshift({ session: s.id, user: state.user, title: s.Title, date: s.Date, time: scanTime, service: s.Service, status: statusLabel })
   render()
-  scanner(`Attendance recorded! Status: ${statusLabel}.`)
+  scanner(`Attendance recorded! Status: ${statusLabel}.`, false)
   modalReturnAct = 'scanner'
 }
 
-function scanner(message = 'Point your camera at the active session QR code.') {
+function scanner(message = 'Point your camera at the active session QR code.', autoStart = true) {
   const session = read('sessions').find(r => r.Status === 'Open')
-  openDialog('Scan attendance QR', `<div id="qr-reader" class="mb-4 w-full overflow-hidden border border-line bg-ink text-center text-sm text-neutral-200"></div><p id="qr-camera-error" role="alert" class="mb-2 text-sm font-medium text-red-800"></p><p role="status" class="mb-1.5 font-bold">${clean(message)}</p>${text(session ? `Active session: ${session.Title} (deadline ${formattedTime(session['On-time threshold'])})` : 'No active attendance session.', 'mb-4 text-sm')}<div class="flex flex-wrap gap-2">${act('Start Camera', 'camera-start', 'btn-navy')}${act('Stop Camera', 'camera-stop', 'btn-soft')}</div><div class="mt-4 border-t border-line pt-4"><p class="mb-2 text-xs font-medium text-subtle">Local prototype testing (without camera / Firebase):</p><div class="flex flex-wrap gap-2">${act('Simulate valid QR', 'scan:valid', 'btn-whatsapp')}${act('Invalid QR', 'scan:invalid', 'btn-danger')}${act('Expired session', 'scan:expired', 'btn-soft')}</div></div>`)
+  openDialog('Scan attendance QR', `<div class="mb-4 overflow-hidden rounded-[16px] border border-line bg-ink">
+      <div id="qr-reader" class="aspect-[4/3] w-full bg-ink text-center text-sm text-neutral-300"></div>
+    </div>
+    <p id="qr-camera-error" role="alert" class="mb-2 text-sm font-medium text-red-800 empty:hidden"></p>
+    <div class="rounded-[12px] border border-line bg-paper/60 px-4 py-3">
+      <p role="status" class="text-sm font-bold text-ink">${clean(message)}</p>
+      <p class="mt-1 text-xs text-subtle">${session ? `Active session: ${clean(session.Title)} · On-time deadline ${formattedTime(session['On-time threshold'])}` : 'No active attendance session.'}</p>
+    </div>`)
+  if (autoStart) {
+    loadQrModule().then(({ startQrScanner }) =>
+      startQrScanner('qr-reader', processScannedToken, err => {
+        const target = root.querySelector('#qr-camera-error')
+        if (target) target.textContent = err.message
+      }),
+    ).catch(() => {})
+  }
 }
 
 function qrSample(id) {
@@ -940,7 +1167,7 @@ function login(id) {
   if (!isFirebaseConfigured()) {
     try { sessionStorage.setItem(LOCAL_SESSION_KEY, id) } catch {}
   }
-  go(u?.Role === 'Super Admin' ? '/admin/overview' : u?.Role === 'Member' ? '/member/home' : '/pending')
+  go(u?.Role === 'Super Admin' ? '/admin/overview' : u?.Role === 'Member' ? '/member/overview' : '/pending')
 }
 
 let jumpAfter = ''
@@ -1002,7 +1229,21 @@ root.addEventListener('click', e => {
   }
   if (a === 'close-menu') { state.menu = false; render(); root.querySelector('[data-act="menu"]')?.focus(); return }
   if (a === 'dismiss-toast') { statusText(''); return }
-  if (a === 'jump') { if (route() !== '/') { jumpAfter = k; go('/') } else document.getElementById(k)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
+  if (a === 'doc-prev' || a === 'doc-next' || a === 'doc-slide') {
+    const count = published('media').length
+    if (!count) return
+    if (a === 'doc-slide') state.docSlide = Number(k) || 0
+    else state.docSlide = (state.docSlide + (a === 'doc-next' ? 1 : -1) + count) % count
+    render()
+    return
+  }
+  if (a === 'guidePos') {
+    state.guidePos = k || 'assigned'
+    render()
+    root.querySelector(`[data-act="guidePos:${CSS.escape(state.guidePos)}"]`)?.focus()
+    return
+  }
+  if (a === 'jump') { if (route() !== '/' && route() !== '/public/home') { jumpAfter = k; go('/public/home') } else document.getElementById(k)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); return }
   if (a === 'close') { if (modalKey === 'scan-update') { render() } else closeDialog(); return }
   if (a === 'video') { const r = get('sermons', k); openDialog(r?.Title || 'Service video', text('A YouTube link has not been configured for this sample service. Add a Premiere or replay URL in Sermon Management.', 'text-sm') + `<div class="mt-4">${external('Open YouTube search', `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r?.Title || ''} church worship`)}`, 'btn-youtube')}</div>`); return }
   if (a === 'google') {
@@ -1050,20 +1291,13 @@ root.addEventListener('click', e => {
   }
   if (['guide', 'category', 'songCategory', 'learning'].includes(a)) { state[a] = k; render(); [...root.querySelectorAll('[data-act]')].find(x => x.dataset.act === b.dataset.act)?.focus(); return }
   if (a === 'module') { state.drill = k; nextFocus = true; render(); return }
-  if (a === 'procedure') { const r = get('procedures', k); openDialog(r.Title, `<p class="mb-3 text-sm"><strong>Do:</strong> ${clean(r.Do)}</p><p class="mb-3 text-sm"><strong>Don’t:</strong> ${clean(r["Don't"])}</p>${text(r.Instructions, 'text-sm')}`); return }
-  if (a === 'scanner') { scanner(); return }
-  if (a === 'camera-start') {
-    const errEl = root.querySelector('#qr-camera-error')
-    if (errEl) errEl.textContent = ''
-    loadQrModule().then(({ startQrScanner }) =>
-      startQrScanner('qr-reader', processScannedToken, err => {
-        const target = root.querySelector('#qr-camera-error')
-        if (target) target.textContent = err.message
-      }),
-    ).catch(() => {})
+  if (a === 'procedure') {
+    const r = get('procedures', k)
+    if (!r) return
+    openDialog(r.Title, `<div class="mb-4 flex flex-wrap gap-2">${tag(r.Category)}</div><div class="copy-justify mb-4 grid gap-3 rounded-[12px] border border-line bg-paper/60 p-4 text-sm sm:grid-cols-2"><p><strong>Do:</strong> ${clean(r.Do)}</p><p><strong>Don’t:</strong> ${clean(r["Don't"])}</p></div>${text(r.Instructions, 'copy-justify text-sm')}`)
     return
   }
-  if (a === 'camera-stop') { stopQrIfLoaded(); return }
+  if (a === 'scanner') { scanner(); return }
   if (a === 'toggle-session') {
     const targetSession = get('sessions', k)
     if (targetSession && isAuthorizedForAdmin(member())) {
@@ -1071,13 +1305,6 @@ root.addEventListener('click', e => {
       statusText(`Session "${targetSession.Title}" is now ${targetSession.Status}.`)
       render()
     }
-    return
-  }
-  if (a === 'scan') {
-    const s = read('sessions').find(r => r.Status === 'Open')
-    if (k === 'invalid') scanner('Invalid QR code. Scan the official NEXTGEN session QR.')
-    else if (k === 'expired' || !s) scanner('This attendance session has expired.')
-    else processScannedToken(encodeQrPayload(s.id, s.qrToken))
     return
   }
   if (a === 'quiz') { quiz(k); return }
@@ -1248,7 +1475,7 @@ root.addEventListener('submit', async e => {
   } else if (type === 'edit') {
     if (!isAuthorizedForAdmin(member())) return error('Super Admin authorization required.')
     const { key, id } = form.dataset, original = get(storeKey(key), id), values = Object.fromEntries(f)
-    if (!String(values.Title || values.Name || '').trim()) return error('Enter a title or name.')
+    if (!String(values.Title || values.Name || values.Position || '').trim()) return error('Enter a title, name, or position.')
     if (key === 'sessions' && !(values.Start <= values['On-time threshold'] && values['On-time threshold'] <= values.End && values.Start < values.End)) return error('Set the on-time threshold between the start and end times.')
     if (key === 'quizzes' && (quizQuestions(values).length !== list(values.Questions).length || !quizQuestions(values).length)) return error('Enter valid questions and a correct choice number from 1 to 3.')
     if ('Service levels' in values || key === 'users' || key === 'roles') values['Service levels'] = f.getAll('Service levels')
@@ -1257,15 +1484,30 @@ root.addEventListener('submit', async e => {
       const check = validateUserAdminUpdate({ actorProfile: member(), targetUser: original, updates: values })
       if (!check.ok) return error(check.message)
     }
+    if (key === 'crew') {
+      values.userId = String(values['User ID'] || '').trim()
+    }
+    if (key === 'projects') {
+      const picCrew = read('crew').find(c => c.Name === values.PIC)
+      const picUser = read('users').find(u => u.Name === values.PIC)
+      const resolvedUid = picCrew?.userId || picCrew?.['User ID'] || picUser?.id || ''
+      values.picUserId = resolvedUid
+      values.assignedUserIds = resolvedUid ? [resolvedUid] : (original?.assignedUserIds || [])
+    }
     if (key === 'events') {
       values.Time = formatWibTime(values.Time)
       const names = f.getAll('crewNama').map(x => String(x).trim())
       const roles = f.getAll('crewPosisi').map(x => String(x).trim())
-      values.Crew = names
+      const crewDir = read('crew')
+      const paired = names
         .map((n, i) => ({ nama: n, posisi: roles[i] || '' }))
         .filter(r => r.nama || r.posisi)
-        .map(r => `${r.nama} | ${r.posisi}`)
-        .join('\n')
+      values.Crew = paired.map(r => `${r.nama} | ${r.posisi}`).join('\n')
+      values.assignments = paired.map(r => {
+        const c = crewDir.find(x => x.Name === r.nama)
+        return { nama: r.nama, posisi: r.posisi, userId: c?.userId || c?.['User ID'] || '' }
+      })
+      values.assignedUserIds = [...new Set(values.assignments.map(a => a.userId).filter(Boolean))]
       delete values.crewNama
       delete values.crewPosisi
     }
@@ -1277,7 +1519,7 @@ root.addEventListener('submit', async e => {
       if (!upload && !original) return error('Choose a supported image up to 5 MB and wait for the preview.')
       values.Image = upload?.src || original.Image; values.Size = upload?.size || original.Size
     }
-    const normalized = ['sermons', 'procedures', 'content', 'materials', 'quizzes', 'songs', 'guides', 'events'].includes(key)
+    const normalized = ['sermons', 'procedures', 'content', 'materials', 'quizzes', 'songs', 'guides', 'guidelines', 'events', 'media'].includes(key)
       ? normalizeContentPublication(values, key)
       : values
     let savedId = original?.id
@@ -1364,8 +1606,11 @@ function positionComboMenu(combo) {
   const rect = input.getBoundingClientRect()
   const spaceBelow = window.innerHeight - rect.bottom - 10
   const spaceAbove = rect.top - 10
-  menu.style.left = `${Math.max(8, rect.left)}px`
-  menu.style.width = `${Math.max(rect.width, 160)}px`
+  const maxW = Math.max(120, window.innerWidth - 16)
+  const desiredW = Math.min(Math.max(rect.width, 160), maxW)
+  const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - desiredW - 8))
+  menu.style.left = `${left}px`
+  menu.style.width = `${desiredW}px`
   if (spaceBelow >= 170 || spaceBelow >= spaceAbove) {
     menu.style.top = `${rect.bottom + 2}px`
     menu.style.bottom = 'auto'
@@ -1611,7 +1856,7 @@ function applyAuthenticatedProfile(fbUser, profile) {
   state.drill = null
   state.quiz = null
   if (isAuthorizedForAdmin(normalized)) go('/admin/overview')
-  else if (isAuthorizedForInternal(normalized)) go('/member/home')
+  else if (isAuthorizedForInternal(normalized)) go('/member/overview')
   else go('/pending')
 }
 
@@ -1655,3 +1900,28 @@ observeAuthState(async (firebaseUser, error) => {
     internalState.source = 'fallback'
   }
 })
+
+// Real-time local clock in Member & Admin headers (updates textContent directly; zero layout shift)
+setInterval(() => {
+  const clockEl = root?.querySelector('[data-live-clock]')
+  if (clockEl) clockEl.textContent = formatClockTime()
+}, 1000)
+
+// Touch swipe support for Latest Documentation slideshow on mobile
+let docTouchStartX = null
+root.addEventListener('touchstart', e => {
+  if (!e.target.closest('[data-doc-slider]')) return
+  docTouchStartX = e.changedTouches?.[0]?.clientX ?? null
+}, { passive: true })
+
+root.addEventListener('touchend', e => {
+  if (docTouchStartX === null || !e.target.closest('[data-doc-slider]')) return
+  const endX = e.changedTouches?.[0]?.clientX ?? docTouchStartX
+  const delta = endX - docTouchStartX
+  docTouchStartX = null
+  if (Math.abs(delta) < 40) return
+  const count = published('media').length
+  if (count < 2) return
+  state.docSlide = (state.docSlide + (delta < 0 ? 1 : -1) + count) % count
+  render()
+}, { passive: true })

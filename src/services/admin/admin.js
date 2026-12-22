@@ -184,6 +184,7 @@ export const ADMIN_COLLECTION_MAP = Object.freeze({
   projects: COLLECTIONS.projects,
   songs: COLLECTIONS.songLists,
   guides: COLLECTIONS.serviceGuides,
+  guidelines: COLLECTIONS.positionGuidelines,
   sessions: COLLECTIONS.attendanceSessions,
   procedures: COLLECTIONS.sops,
   materials: COLLECTIONS.learningMaterials,

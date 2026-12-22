@@ -103,7 +103,7 @@ service cloud.firestore {
     }
 
     match /positions/{positionId} {
-      allow read: if isActiveMember();
+      allow read: if true;
       allow write: if isSuperAdmin();
     }
 
@@ -149,6 +149,11 @@ service cloud.firestore {
 
     match /service_guides/{guideId} {
       allow read: if isActiveMember();
+      allow write: if isSuperAdmin();
+    }
+
+    match /position_guidelines/{guideId} {
+      allow read: if (resource.data.isPublished == true && isActiveMember()) || isSuperAdmin();
       allow write: if isSuperAdmin();
     }
 

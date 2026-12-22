@@ -29,6 +29,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -37,6 +38,12 @@
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 1.6;
+  }
+
+  #root {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
   }
 
   button:not(:disabled),
@@ -93,6 +100,12 @@
 
   .subheading {
     @apply text-xl font-bold leading-snug tracking-[-.02em] md:text-2xl;
+  }
+
+  .copy-justify {
+    text-align: justify;
+    text-wrap: pretty;
+    hyphens: auto;
   }
 
   .btn {
@@ -174,6 +187,30 @@
 
   .photo img {
     @apply absolute inset-0 h-full w-full object-cover;
+  }
+
+  #qr-reader {
+    position: relative;
+  }
+
+  #qr-reader video {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block;
+  }
+
+  #qr-shaded-region {
+    display: none !important;
+  }
+
+  #side {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  #side::-webkit-scrollbar {
+    display: none;
   }
 
   .hero-shade {

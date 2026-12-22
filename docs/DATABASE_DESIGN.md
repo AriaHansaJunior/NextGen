@@ -120,16 +120,22 @@ Konten halaman Home internal (Visi, Misi, Value, dan highlight dokumentasi kegia
 - `isPublished`: `boolean`
 - `updatedAt`: `timestamp`
 
-#### 9. `service_guides/{guideId}`
-Panduan pelayanan untuk `kids`, `teens`, `youth`, dan `production`.
-- `category`: `'kids' | 'teens' | 'youth' | 'production'`
-- `title`: `string`
-- `preparation`: `string[]`
-- `rehearsalSchedule`: `string`
-- `tasks`: `string[]`
-- `checklist`: `string[]`
-- `rules`: `string[]`
+#### 9. `service_guides/{guideId}` *(Legacy — retained for compatibility)*
+Panduan pelayanan berbasis jenjang (`kids`, `teens`, `youth`, `production`).
+
+#### 9b. `position_guidelines/{guideId}` *(Active — Position-based Guidelines)*
+Panduan pelayanan berbasis **Position** (`Position → Guidelines`). Satu sumber panduan dipakai bersama oleh seluruh anggota yang ditugaskan pada posisi yang sama melalui relasi `User → Schedule/Project → Position`.
+- `positionId` / `Position`: `string` (referensi ke `positions/{positionId}`)
+- `guidelines` / `Guidelines`: `string[]` atau daftar instruksi per baris (bukan checklist)
+- `notes` / `Notes`: `string`
+- `isPublished`: `boolean`
 - `updatedAt`: `timestamp`
+
+#### 9c. Master Data Operasional Tambahan
+- `positions/{positionId}`: Daftar posisi pelayanan (`Name`, `Org Division`: `'Production' | 'Live Production' | 'Administration'`, `Division`, `Job Description`, `Status`). Public read untuk halaman detail posisi About Us, Super Admin write.
+- `crew_members/{crewId}`: Daftar pelayan (`Name`, `userId` referensi stabil ke `users/{uid}`, `Default Position`, `Division`, `Status`). Active member read, Super Admin write.
+- `services/{serviceId}`: Daftar lokasi/ibadah (`Name`, `Day`, `Song Category`, `Status`). Public read, Super Admin write.
+- `song_library/{songId}`: Master katalog lagu (`Title`, `Category`, `Status`). Active member read, Super Admin write.
 
 #### 10. `song_lists/{songListId}`
 Daftar lagu ibadah per kategori (`cornerstone`, `teens`, `kids`).
