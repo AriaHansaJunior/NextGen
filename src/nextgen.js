@@ -486,17 +486,12 @@ function memberHome() {
         <div class="panel grid items-center gap-8 p-6 md:p-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-10">
           <div class="flex flex-col justify-center">
             <div class="eyebrow mb-3 text-subtle">Documentation</div>
-            <h2 class="heading">${clean(activeDoc.Title)}</h2>
-            ${text(activeDoc.Description || 'Recent NEXTGEN multimedia department activity documentation.', 'copy-justify mt-4 text-sm md:text-base')}
-            ${slideCount > 1 ? `<div class="mt-6 flex flex-wrap items-center gap-2">
-              <button type="button" class="btn btn-soft !min-h-9 !px-3 !py-1.5" data-act="doc-prev" aria-label="Previous documentation slide">Previous</button>
-              <button type="button" class="btn btn-soft !min-h-9 !px-3 !py-1.5" data-act="doc-next" aria-label="Next documentation slide">Next</button>
-              <span class="ml-2 font-mono text-xs text-subtle">${slideIdx + 1} / ${slideCount}</span>
-            </div>` : ''}
+            <div class="flex min-h-[calc(clamp(1.95rem,3.8vw,3.35rem)*2.12)] items-center"><h2 class="heading">${clean(activeDoc.Title)}</h2></div>
+            ${text(activeDoc.Description || 'Recent NEXTGEN multimedia department activity documentation.', 'copy-justify mt-4 min-h-[3.5rem] text-sm md:text-base')}
           </div>
-          <div class="relative min-w-0" data-doc-slider>
+          <div class="relative min-w-0 select-none ${slideCount > 1 ? 'cursor-grab active:cursor-grabbing' : ''}" data-doc-slider>
             <div class="overflow-hidden rounded-[20px] border border-line/80 bg-surface p-2 shadow-[0_12px_32px_-14px_rgba(20,20,20,0.16)]">
-              <div class="overflow-hidden rounded-[14px]">
+              <div class="pointer-events-none overflow-hidden rounded-[14px]">
                 ${photo(activeDoc.Image, activeDoc.Title, 'aspect-[4/3] w-full')}
               </div>
             </div>
@@ -1229,11 +1224,11 @@ root.addEventListener('click', e => {
   }
   if (a === 'close-menu') { state.menu = false; render(); root.querySelector('[data-act="menu"]')?.focus(); return }
   if (a === 'dismiss-toast') { statusText(''); return }
-  if (a === 'doc-prev' || a === 'doc-next' || a === 'doc-slide') {
+  if (a === 'doc-slide') {
     const count = published('media').length
     if (!count) return
-    if (a === 'doc-slide') state.docSlide = Number(k) || 0
-    else state.docSlide = (state.docSlide + (a === 'doc-next' ? 1 : -1) + count) % count
+    state.docSlide = Number(k) || 0
+    resetDocAutoSlide()
     render()
     return
   }
@@ -1907,21 +1902,55 @@ setInterval(() => {
   if (clockEl) clockEl.textContent = formatClockTime()
 }, 1000)
 
-// Touch swipe support for Latest Documentation slideshow on mobile
-let docTouchStartX = null
+// Latest Documentation slideshow: touch swipe + mouse drag + 7-second idle auto-advance
+let docSwipeStartX = null
+let docAutoTimer = null
+
+function resetDocAutoSlide() {
+  if (docAutoTimer) clearTimeout(docAutoTimer)
+  docAutoTimer = setTimeout(() => {
+    const onOverview = route() === '/member/overview' || route() === '/member/home'
+    const hasOpenDialog = Boolean(root?.querySelector('dialog[open]'))
+    const count = published('media').length
+    if (onOverview && !hasOpenDialog && count >= 2) {
+      state.docSlide = (state.docSlide + 1) % count
+      render()
+    }
+    resetDocAutoSlide()
+  }, 7000)
+}
+resetDocAutoSlide()
+
+function advanceDocSlide(deltaX) {
+  if (Math.abs(deltaX) < 40) return
+  const count = published('media').length
+  if (count < 2) return
+  state.docSlide = (state.docSlide + (deltaX < 0 ? 1 : -1) + count) % count
+  resetDocAutoSlide()
+  render()
+}
+
 root.addEventListener('touchstart', e => {
-  if (!e.target.closest('[data-doc-slider]')) return
-  docTouchStartX = e.changedTouches?.[0]?.clientX ?? null
+  if (!e.target.closest('[data-doc-slider]') || e.target.closest('[data-act]')) return
+  docSwipeStartX = e.changedTouches?.[0]?.clientX ?? null
 }, { passive: true })
 
 root.addEventListener('touchend', e => {
-  if (docTouchStartX === null || !e.target.closest('[data-doc-slider]')) return
-  const endX = e.changedTouches?.[0]?.clientX ?? docTouchStartX
-  const delta = endX - docTouchStartX
-  docTouchStartX = null
-  if (Math.abs(delta) < 40) return
-  const count = published('media').length
-  if (count < 2) return
-  state.docSlide = (state.docSlide + (delta < 0 ? 1 : -1) + count) % count
-  render()
+  if (docSwipeStartX === null) return
+  const endX = e.changedTouches?.[0]?.clientX ?? docSwipeStartX
+  const delta = endX - docSwipeStartX
+  docSwipeStartX = null
+  advanceDocSlide(delta)
 }, { passive: true })
+
+root.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !e.target.closest('[data-doc-slider]') || e.target.closest('[data-act]')) return
+  docSwipeStartX = e.clientX
+})
+
+window.addEventListener('mouseup', e => {
+  if (docSwipeStartX === null) return
+  const delta = e.clientX - docSwipeStartX
+  docSwipeStartX = null
+  advanceDocSlide(delta)
+})
